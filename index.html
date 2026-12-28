@@ -4790,6 +4790,7 @@ return `
         ${o.__mix ? '<span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">🏆 Mix migliore per la tua azienda</span>' : ''}
         ${o.validaFino ? '<div style="width:100%;margin-top:6px;text-align:center;font-size:.76rem;font-weight:800;color:#a35a00">ATTENZIONE ⏳ Valida fino al ' + dF(o.validaFino) + '</div>' : ''}
       </div>
+      <div style="margin:10px 0 2px;background:linear-gradient(135deg,#e8f2fb,#dbe9f8);border:1px solid #b8d4ec;border-radius:10px;padding:9px 12px;font-size:.82rem;font-weight:800;color:#1c5d99;text-align:center;line-height:1.35">🔔 Servizio incluso in promo: monitoraggio bollette e consulenza · valore <span style="text-decoration:line-through;opacity:.85">59 €/anno</span> (incluso ora)</div>
       ${o.__mix ? '<div class="hint" style="margin-top:8px">💡 Combinazione ottimizzata per i tuoi consumi: luce e gas di due gestori diversi, sommati per il risparmio massimo. Due forniture, due conferme separate.</div>' : ''}
       ${o.__mix && (r.detL || r.detG) ? `<div style="margin:10px 0 2px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.85rem">
 🧮 <b>Il calcolo in breve</b> (rispetto alla TUA fornitura attuale, IVA inclusa):${r.detL ? `
@@ -5215,6 +5216,7 @@ return `
         <button class="btn-back-inline" onclick="(state.storia && state.storia.length) ? goBack() : go('offerte-view')">← Torna indietro</button>
       </div>
     </div>
+    <div style="margin:12px 0 2px;background:linear-gradient(135deg,#e8f2fb,#dbe9f8);border:1px solid #b8d4ec;border-radius:10px;padding:10px 12px;font-size:.86rem;font-weight:800;color:#1c5d99;text-align:center;line-height:1.35">🔔 Servizio incluso in promo: monitoraggio bollette e consulenza · valore <span style="text-decoration:line-through;opacity:.85">59 €/anno</span> (incluso ora)</div>
     ${fuoriF ? `<div style="margin-top:12px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px">🔒 <b>Non per la tua fornitura</b> (${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia): i dati del tuo contatore non rientrano nei requisiti, quindi questa offerta non si può attivare. Restano valide le card compatibili.</div>` : ''}
 
     <!-- nota 217: via la frase introduttiva sopra i prezzi della scheda -->
