@@ -572,50 +572,56 @@ state.demoN = (state.demoN || 0) + 1;
 toast('Nuova bolletta reale per il prossimo caricamento');
 state.files = {}; resetWizard(); render('upload');
 }
-function autoValoreTest(el){
-const id = String(el.id || ''), low = id.toLowerCase();
-const tipo = String(el.type || el.tagName || '').toLowerCase();
-if (/email|mail$/.test(low)) return DEMO_EMAIL;
-if (low === 'pec' || /pec/.test(low)) return 'test@pec.it';
-if (tipo === 'tel' || /tel|cell|telefono/.test(low)) return '+39 333 0000001';
-if (tipo === 'date') {
-if (/natoil/.test(low)) return '1980-01-01';
-if (/docdata/.test(low)) return '2020-01-01';
+function autoTestoSig(el){
+const parts = [el.id || '', el.name || '', el.getAttribute('placeholder') || '', el.getAttribute('aria-label') || '', el.getAttribute('oninput') || '', el.getAttribute('onchange') || ''];
+let lab = '';
+try{
+const box = el.closest ? el.closest('.field') : null;
+if(box){ const l = box.querySelector('label'); if(l) lab = l.textContent || ''; }
+if(!lab && el.previousElementSibling) lab = el.previousElementSibling.textContent || '';
+}catch(e){}
+return (parts.join(' ') + ' ' + lab).toLowerCase().replace(/\s+/g, ' ');
+}
+function autoValoreTest(el, sig, tipo){
+const id = String(el.id || '').toLowerCase();
+const s = sig || autoTestoSig(el);
+if (tipo === 'email' || /email|e-mail/.test(s)) return DEMO_EMAIL;
+if (/\bpec\b/.test(s)) return 'test@pec.it';
+if (tipo === 'tel' || /telefono|cellulare|\btel\b|cell\b/.test(s)) return '+39 333 0000001';
+if (/iban/.test(s)) return 'IT60X0542811101000000123456';
+if (/codice fiscale|\bcf\b|\.cf|_cf|cf\b|fiscale|rssmra/.test(s) && !/certificat/.test(s)) return 'RSSMRA80A01H501U';
+if (/piva|partita iva/.test(s)) return '01234567890';
+if (/\bpod\b|\.pod|it\d{3}e/.test(s)) return 'IT001E00001234';
+if (/\bpdr\b|\.pdr/.test(s)) return '01234567890123';
+if (tipo === 'date' || /natoil|data doc|docdata|scadenza|scad\b/.test(s)) {
+if (/natoil|nascita/.test(s)) return '1980-01-01';
+if (/docdata|documento|rilasci/.test(s)) return '2020-01-01';
+if (/scadenza|scad\b/.test(s)) return '2028-01-01';
 return '2021-01-01';
 }
-if (low === 'cluce' || low === 'ed-cons-luce') return '2700';
-if (low === 'cgas' || low === 'ed-cons-gas') return '1400';
-if (low === 'cpot') return '30';
-if (low === 'cpl' || low === 'pnl-luce' || low === 'ed-prz-luce') return '0.30';
-if (low === 'cpg' || low === 'pnl-gas' || low === 'ed-prz-gas') return '0.95';
-if (low === 'ofpot') return '3';
-if (/iban/.test(low)) return 'IT60X0542811101000000123456';
-if (/pod/.test(low)) return 'IT001E00001234';
-if (/pdr/.test(low)) return '01234567890123';
-if (/cf$|_cf|cf|fiscale/.test(low) && !/certificat/.test(low)) return 'RSSMRA80A01H501U';
-if (/piva|partita/.test(low)) return '01234567890';
-if (/cap/.test(low)) return '35100';
-if (/prov/.test(low)) return 'PD';
-if (/comune|com$|_com$/.test(low)) return 'Padova';
-if (/indir|civ|sede/.test(low)) return 'Via Roma 1';
-if (/ragione|denominazione|ragsoc/.test(low)) return 'Azienda Test S.r.l.';
-if (/cognome|^oc$|^o2c$|^wc$/.test(low)) return 'Rossi';
-if (/nome|^on$|^o2n$|^wn$/.test(low)) return 'Mario';
-if (/natoa/.test(low)) return 'Roma';
-if (/docnum|^odocnum$|^o2docnum$|^wdocnum$/.test(low)) return 'AB1234567';
-if (/docente/.test(low)) return 'Comune di Roma';
-if (/ateco/.test(low)) return '47.11';
-if (/sdi/.test(low)) return 'M5UXCR1';
-if (/^zref|^zrapp/.test(low)) return 'Mario Rossi';
-if (/^zrag|^bis_ragione/.test(low)) return 'Azienda Test S.r.l.';
-if (/^ot$/.test(low)) return 'Mario Rossi';
-if (/^orif|rif$|^prif$|^pplinkrif$/.test(low)) return '123456';
-if (/^scfile$/.test(low)) return '';
-if (/datascad|scadenza/.test(low)) return '2028-01-01';
-if (/^doc|^odoc|^o2doc|^wdoc|^az_doc/.test(low) && /data/.test(low)) return '2020-01-01';
-if (/^aiPasso$/.test(low)) return '1';
-if (/^aiNote$/.test(low)) return 'Test automatico DDM';
-if (tipo === 'number' || tipo === 'range') return '1';
+if (id === 'cluce' || id === 'ed-cons-luce' || (tipo === 'number' && /consumo/.test(s) && /luce/.test(s))) return '2700';
+if (id === 'cgas' || id === 'ed-cons-gas' || (tipo === 'number' && /consumo/.test(s) && /gas/.test(s))) return '1400';
+if (id === 'cpot' || (tipo === 'number' && /potenza/.test(s))) return /30|cent/.test(id) || /30 kw/.test(s) ? '30' : '3';
+if (id === 'cpl' || id === 'pnl-luce' || id === 'ed-prz-luce' || (tipo === 'number' && /prezzo/.test(s) && /luce/.test(s))) return '0.30';
+if (id === 'cpg' || id === 'pnl-gas' || id === 'ed-prz-gas' || (tipo === 'number' && /prezzo/.test(s) && /gas/.test(s))) return '0.95';
+if (id === 'ofpot') return '3';
+if (/ragione|denominazione|ragsoc/.test(s)) return 'Azienda Test S.r.l.';
+if (/cognome/.test(s)) return 'Rossi';
+if (/\bnome\b|\.nome/.test(s)) return 'Mario';
+if (/nato a|natoa/.test(s)) return 'Roma';
+if (/civico/.test(s)) return '1';
+if (/indirizzo/.test(s)) return 'Via Roma 1';
+if (/cap\b|\.cap|cap\d/.test(s)) return '35100';
+if (/provincia|\.prov|prov\b/.test(s)) return 'PD';
+if (/comune|\.com\b|com\b/.test(s)) return 'Padova';
+if (/ateco/.test(s)) return '47.11';
+if (/sdi/.test(s)) return 'M5UXCR1';
+if (/docnum|numero documento|num\.? doc/.test(s)) return 'AB1234567';
+if (/docente|ente|rilasciato/.test(s)) return 'Comune di Roma';
+if (/titolare/.test(s)) return 'Mario Rossi';
+if (/\brif\b|\.rif|^rif/.test(s)) return '123456';
+if (/^scfile$/.test(s)) return '';
+if (tipo === 'number' || tipo === 'range') { if (/civico/.test(s)) return '1'; return '1'; }
 return 'Test DDM';
 }
 function autoCompilaCampi(view){
@@ -653,7 +659,8 @@ el.dispatchEvent(new Event('change', { bubbles: true }));
 return;
 }
 if (String(el.value || '').trim() !== '') return;
-el.value = autoValoreTest(el);
+const sig = autoTestoSig(el);
+el.value = autoValoreTest(el, sig, tipo);
 el.dispatchEvent(new Event('input', { bubbles: true }));
 el.dispatchEvent(new Event('change', { bubbles: true }));
 }catch(e){}
