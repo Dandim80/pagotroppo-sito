@@ -5898,6 +5898,98 @@ if(!EMAIL_DDM) return false;
 window.location.href = 'mailto:' + EMAIL_DDM + '?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(corpo);
 return true;
 }
+function azioneSchedaDaInvio(oggetto, extra){
+const ex = extra || {};
+if(ex.tipo === 'test') return '';
+if(ex.mode === 'prenota') return 'prenotazione';
+if(ex.tipo === 'proposta_azienda') return 'proposta_azienda';
+if(ex.tipo === 'riepilogo') return 'riepilogo';
+if(ex.tipo === 'richiesta_attivazione') return 'richiesta_attivazione';
+if(ex.tipo === 'aiuto') return 'aiuto';
+const o = String(oggetto || '');
+if(/^Test passaparola/i.test(o)) return '';
+if(/^Riepilogo offerte/i.test(o)) return 'riepilogo';
+if(/^Proposta consulenza/i.test(o)) return 'proposta_azienda';
+if(/^Prenotazione/i.test(o)) return 'prenotazione';
+if(/^Richiesta di contatto/i.test(o)) return 'contatto';
+return 'invio';
+}
+function schedaClienteSito(azione, extra){
+const d = state.dati || {};
+const a = state.analisi || {};
+const ord = state.ordine || {};
+const ex = extra || {};
+const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
+const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 200);
+const analisi = {};
+if(a.luce) analisi.luce = { consumo_anno: num(a.luce.consumo_anno), prezzo_attuale_kwh: num(a.luce.prezzo_attuale_kwh), dispacciamento: num(a.luce.dispacciamento), fisso_mese: num(a.luce.fisso_mese), potenza: num(a.luce.potenza), gestore: str(a.luce.gestore, 120) };
+if(a.gas) analisi.gas = { consumo_anno: num(a.gas.consumo_anno), prezzo_attuale_smc: num(a.gas.prezzo_attuale_smc), fisso_mese: num(a.gas.fisso_mese), gestore: str(a.gas.gestore, 120) };
+if(analisi.luce || analisi.gas){
+analisi.gestore_attuale = str(a.gestore_attuale || state.fornitore, 120);
+analisi.gestori_materia = { luce: str((a.gestori_materia || {}).luce, 120), gas: str((a.gestori_materia || {}).gas, 120) };
+analisi.cliente = state.cliente === 'azienda' ? 'azienda' : 'privato';
+analisi.indicativo = !!a.indicativo;
+analisi.consumi_stimati = !!a.consumi_stimati;
+}
+const bollette = [];
+try{
+const files = state.files || {};
+Object.keys(files).forEach((mat) => {
+(files[mat] || []).slice(0, 10).forEach((f) => { if(f) bollette.push({ materia: mat, nome: str(f.name, 140), size: num(f.size) }); });
+});
+}catch(e){}
+const cons = ord.consenso || {};
+const ies = ord.intestatario || {};
+const az = ord.azienda || {};
+const frn = ord.fornitura || {};
+const ordine = {
+intestatario: { nome: str(ies.nome, 100), cognome: str(ies.cognome, 100), email: str(ies.email || d.email, 140), telefono: str(ies.telefono || d.telefono, 40), cf: str(ies.cf, 32) },
+fornitura: { pod: str(frn.pod, 40), pdr: str(frn.pdr, 40), indirizzo: str(frn.indirizzo, 160), comune: str(frn.comune, 80), provincia: str(frn.provincia, 10), cap: str(frn.cap, 10), potenza: num(frn.potenza) },
+azienda: { ragione_sociale: str(az.ragione_sociale || az.denominazione, 160), piva: str(az.piva, 20), pec: str(az.pec, 140), ateco: str(az.ateco, 20), comune: str(az.comune, 80), provincia: str(az.provincia, 10) },
+consenso: { accetto: cons.accetto === true, marketing: str(cons.marketing, 4), attivazione: str(cons.attivazione, 40) }
+};
+const consensoEmail = cons.marketing === '1' ? true : (cons.marketing === '0' ? false : null);
+const scheda = {
+azione: azione || 'invio',
+ricevuto_il: new Date().toISOString(),
+nome: str(d.nome || ((ordine.intestatario.nome + ' ' + ordine.intestatario.cognome).trim()), 140),
+email: str(d.email || ordine.intestatario.email, 140),
+telefono: str(d.telefono || ordine.intestatario.telefono, 40),
+cliente: state.cliente === 'azienda' ? 'azienda' : 'privato',
+utenza: str(state.utenza, 20),
+tipo_consulenza: str(state.tipoConsulenza, 30),
+rif: str(rifAttuale(), 30),
+rifv: str(rifvAttuale(), 80),
+conv: str(convAttuale(), 50),
+offerta: str(state.offertaScelta, 160),
+offerta_cte: str(state.offertaSceltaCte, 200),
+offerta_gas_cte: str(state.offertaSceltaCteGas, 200),
+fornitore: str(state.fornitore, 120),
+fornitori: (Array.isArray(state.fornitori) ? state.fornitori : []).slice(0, 10).map((x) => str(x, 120)),
+consumi_azienda: { luce: num((state.consumiAzienda || {}).luce), gas: num((state.consumiAzienda || {}).gas), potenza: num((state.consumiAzienda || {}).potenza), prezzoLuce: num((state.consumiAzienda || {}).prezzoLuce), prezzoGas: num((state.consumiAzienda || {}).prezzoGas) },
+analisi: analisi,
+bollette: bollette,
+ordine: ordine,
+prenota: state.prenotaConfermata ? { data: str(state.prenotaConfermata.data, 20), fascia: str(state.prenotaConfermata.fascia, 20) } : null,
+consenso_email: consensoEmail,
+privacy_accettata: cons.accetto === true ? true : null,
+note: str(ex.note, 500)
+};
+return scheda;
+}
+async function inviaSchedaClienteSito(azione, extra){
+try{
+if(!GOOGLE_SCRIPT_URL) return false;
+if(state.demo) return false;
+const scheda = schedaClienteSito(azione, extra);
+if(!scheda.email && !scheda.telefono && !scheda.nome) return false;
+const body = JSON.stringify({ mode: 'cliente_sito', scheda: scheda, fp: fpBrowser() });
+const r = await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: body });
+let j = null;
+try{ const t = await r.text(); if(t.trim().startsWith('{')) j = JSON.parse(t); }catch(e){}
+return !!(r.ok && j && j.ok === true);
+}catch(e){ return false; }
+}
 async function inviaViaGoogle(oggetto, corpo, dest, extra){
 if(!GOOGLE_SCRIPT_URL) return false;
 try{
@@ -5933,7 +6025,11 @@ const r = await fetch(GOOGLE_SCRIPT_URL, ac
 : { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: __testoInvio });
 let j = null;
 try{ const t = await r.text(); if(t.trim().startsWith('{')) j = JSON.parse(t); }catch(e){}
-if(r.ok && (!j || j.ok !== false)) return true;
+if(r.ok && (!j || j.ok !== false)){
+const azScheda = azioneSchedaDaInvio(oggetto, extra);
+if(azScheda){ try{ inviaSchedaClienteSito(azScheda); }catch(e){} }
+return true;
+}
 console.log('Invio tentativo ' + tent + ': HTTP ' + r.status);
 }catch(e){ console.log('Invio tentativo ' + tent + ': ' + String(e && e.message || e).slice(0, 70)); }
 finally { if(to) clearTimeout(to); }
@@ -6069,6 +6165,8 @@ if(box) box.innerHTML = '<div class="alert error">Servizio email al momento irra
 async function sendContact(){
 const n = $('#kNome').value.trim(), t = $('#kTel').value.trim();
 if(!n || t.length < 8){ $('#kErr').innerHTML = '<div class="alert error">Lasciaci nome e numero: ti contattiamo entro 24 ore lavorative.</div>'; return; }
+if(!state.dati.nome) state.dati.nome = n;
+if(!state.dati.telefono) state.dati.telefono = t;
 let inviata = false;
 try{
 const r = await fetch(CTE_WATCHER_URL + '/prenotazione', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'richiesta_contatto', nome: n, telefono: t, email: state.dati.email || '', rif: rifAttuale() || '', rifv: rifvAttuale() || '' }) });
