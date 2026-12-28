@@ -593,12 +593,18 @@ if (/codice fiscale|\bcf\b|\.cf|_cf|cf\b|fiscale|rssmra/.test(s) && !/certificat
 if (/piva|partita iva/.test(s)) return '01234567890';
 if (/\bpod\b|\.pod|it\d{3}e/.test(s)) return 'IT001E00001234';
 if (/\bpdr\b|\.pdr/.test(s)) return '01234567890123';
-if (tipo === 'date' || /natoil|data doc|docdata|scadenza|scad\b/.test(s)) {
+if (tipo === 'date') {
 if (/natoil|nascita/.test(s)) return '1980-01-01';
 if (/docdata|documento|rilasci/.test(s)) return '2020-01-01';
 if (/scadenza|scad\b/.test(s)) return '2028-01-01';
 return '2021-01-01';
 }
+if (/natoil|data di nascita|data nascita|docdata|data di rilascio|data rilascio|gg\/mm\/aaaa/.test(s)) {
+if (/natoil|nascita/.test(s)) return '01/01/1980';
+if (/docdata|rilascio|documento/.test(s)) return '01/01/2020';
+return '01/01/2021';
+}
+if (/scadenza|scad\b/.test(s) && !/tipo|categoria/.test(s)) return '01/01/2028';
 if (id === 'cluce' || id === 'ed-cons-luce' || (tipo === 'number' && /consumo/.test(s) && /luce/.test(s))) return '2700';
 if (id === 'cgas' || id === 'ed-cons-gas' || (tipo === 'number' && /consumo/.test(s) && /gas/.test(s))) return '1400';
 if (id === 'cpot' || (tipo === 'number' && /potenza/.test(s))) return /30|cent/.test(id) || /30 kw/.test(s) ? '30' : '3';
