@@ -4754,7 +4754,6 @@ return `
     ${nessunaConveniente ? `<div class="alert info">Con le condizioni lette dalla tua bolletta <b>nessuna offerta è più conveniente</b>: te le mostro comunque in ordine di risparmio, come riferimento. Il consulente può valutare altre strade in call.</div>` : ''}
     ${list.length === 0 ? `<div class="alert info">Le offerte si stanno aggiornando. Prenota comunque la call: il consulente ti leggerà le condizioni del giorno.</div>` : ''}
 
-    <div style="margin:0 0 14px;background:linear-gradient(135deg,#fff8e1,#ffeec0);border:1.5px solid #e0b84c;border-radius:12px;padding:11px 14px;text-align:center;font-size:.86rem;font-weight:800;color:#6b4a00;line-height:1.4">🎁 In ogni proposta hai incluso il tuo consulente energia: monitoriamo le tue bollette e ti avvisiamo quando c'è un'offerta migliore · valore <span style="text-decoration:line-through;opacity:.85">59 €/anno</span> (incluso ora)</div>
     <div class="offers-lg">
 ${list.map((o,ix)=>{
 const fP = list.findIndex(ox => ox.vincolo && ox.vincolo.penale);
