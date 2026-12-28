@@ -9075,20 +9075,18 @@ const nL = String(state.offertaSceltaCte || '');
 const nG = String(state.offertaSceltaCteGas || '');
 if(nL) nomiCte.push(nL);
 if(nG && nG !== nL) nomiCte.push(nG);
+const cteGiaFuse = [];
 for(const nomeCte of nomiCte){
 const L2 = await pdfLibBrowser();
-const docCte = await L2.PDFDocument.load(await cteScarica(nomeCte), { ignoreEncryption: true });
+const u8Cte = await cteScarica(nomeCte);
+const dup = cteGiaFuse.some(v => v.length === u8Cte.length && v.every((b, k) => b === u8Cte[k]));
+if(dup){ console.log('CTE Eni duplicata (stesso plico Luce/Gas): aggiunta una sola volta'); continue; }
+cteGiaFuse.push(u8Cte);
+const docCte = await L2.PDFDocument.load(u8Cte, { ignoreEncryption: true });
 const pags = await doc.copyPages(docCte, docCte.getPageIndices());
 pags.forEach(p => doc.addPage(p));
 }
 } catch(e2){ console.log('CTE Eni non fusa: il modulo parte da solo (' + (e2.message || e2) + ')'); }
-try{
-const b64Full = pdaB64DaU8(await doc.save());
-const L3 = await pdfLibBrowser();
-const d3 = await L3.PDFDocument.load(__ddmU8(b64Full), { ignoreEncryption: true });
-if(d3.getPageCount() >= 23) return await tieniPagine(b64Full, [1, 2, 3, 4, 5, 20, 21]);
-return b64Full;
-}catch(e3){ console.log('Filtro pagine Eni saltato (' + (e3.message || e3) + ')'); }
 return pdaB64DaU8(await doc.save());
 }
 let SUITE_RES = [], SUITE_RUN = false;
