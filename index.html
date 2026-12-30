@@ -14619,20 +14619,23 @@ window.parseBollettaText = wr;
   var taps = 0, timer = null;
   function el(id){ return document.getElementById(id); }
   function apri(){
-    var m = el('opModal'); if (!m) return;
     var url = String(window.OPERATORE_URL || '').trim();
-    var frame = el('opFrame'), setup = el('opSetup'), newTab = el('opNewTab');
+    if (url) {
+      var w = window.open(url, '_blank');
+      if (w) { try { w.opener = null; } catch(e) {} return; }
+    }
+    var m = document.getElementById('opModal'); if (!m) return;
+    var frame = document.getElementById('opFrame'), setup = document.getElementById('opSetup'), newTab = document.getElementById('opNewTab');
     m.classList.add('on');
     try { document.documentElement.style.overflow = 'hidden'; } catch(e) {}
     if (!url) {
       frame.style.display = 'none'; setup.style.display = 'block'; newTab.style.display = 'none';
     } else {
-      setup.style.display = 'none'; frame.style.display = 'block'; newTab.style.display = 'inline-block';
+      setup.style.display = 'none'; frame.style.display = 'none'; newTab.style.display = 'inline-block';
       newTab.href = url;
-      if (frame.dataset.loaded !== '1') { frame.src = url; frame.dataset.loaded = '1'; }
     }
   }
-  function chiudi(){
+function chiudi(){
     var m = el('opModal'); if (m) m.classList.remove('on');
     try { document.documentElement.style.overflow = ''; } catch(e) {}
   }
