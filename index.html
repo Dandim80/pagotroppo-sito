@@ -6062,10 +6062,13 @@ const cons = ord.consenso || {};
 const ies = ord.intestatario || {};
 const az = ord.azienda || {};
 const frn = ord.fornitura || {};
+const pg = ord.pay || {};
 const ordine = {
-intestatario: { nome: str(ies.nome, 100), cognome: str(ies.cognome, 100), email: str(ies.email || d.email, 140), telefono: str(ies.telefono || d.telefono, 40), cf: str(ies.cf, 32) },
+intestatario: { nome: str(ies.nome, 100), cognome: str(ies.cognome, 100), email: str(ies.email || d.email, 140), telefono: str(ies.telefono || d.telefono, 40), cf: str(ies.cf, 32), luogo_nascita: str(ies.natoA, 100), data_nascita: str(ies.natoIl, 20) },
 fornitura: { pod: str(frn.pod, 40), pdr: str(frn.pdr, 40), indirizzo: str(frn.indirizzo, 160), comune: str(frn.comune, 80), provincia: str(frn.provincia, 10), cap: str(frn.cap, 10), potenza: num(frn.potenza) },
-azienda: { ragione_sociale: str(az.ragione_sociale || az.denominazione, 160), piva: str(az.piva, 20), pec: str(az.pec, 140), ateco: str(az.ateco, 20), comune: str(az.comune, 80), provincia: str(az.provincia, 10) },
+azienda: { ragione_sociale: str(az.ragione_sociale || az.denominazione, 160), piva: str(az.piva, 20), pec: str(az.pec, 140), ateco: str(az.ateco, 20), comune: str(az.comune, 80), provincia: str(az.provincia, 10), sdi: str(az.sdi, 20) },
+pagamento: { modalita: str(pg.modalita, 30), iban: str(pg.iban, 40).toUpperCase().replace(/\s+/g, ''), titolare_conto: str(pg.titolareConto, 8), frequenza: str(pg.frequenza, 20) },
+documento: { tipo: str(ies.docTipo, 20), numero: str(ies.docNumero, 40), rilasciato_da: str(ies.docEnte, 120), data_rilascio: str(ies.docData, 20) },
 consenso: { accetto: cons.accetto === true, marketing: str(cons.marketing, 4), attivazione: str(cons.attivazione, 40) }
 };
 const consensoEmail = cons.marketing === '1' ? true : (cons.marketing === '0' ? false : null);
