@@ -8093,10 +8093,13 @@ return '<div style="display:flex;justify-content:flex-end;align-items:center;gap
 function avvisoDatiScheda(){
 const n = state.ordine && state.ordine.notiziaDatiScheda;
 if(!n) return '';
-return '<div class="alert info" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:0 0 10px"><span>✅ ' +
-(n.auto ? 'Abbiamo riconosciuto la bolletta' + (n.nome ? ' di <b>' + ordEsc(String(n.nome).slice(0, 80)) + '</b>' : '') + ' e caricato' : 'Abbiamo caricato') +
-' i dati già presenti nella tua scheda cliente (' + Number(n.campi || 0) + ' campi). Controlla e completa i dati mancanti.</span>' +
-'<button type="button" class="btn-link" style="white-space:nowrap" onclick="chiudiNotiziaDatiScheda()">Chiudi</button></div>';
+var txt = n.otp ? '✅ Dati sensibili caricati dopo verifica del codice via email: controlla e completa.'
+: (n.auto ? '✅ Abbiamo riconosciuto la bolletta' + (n.nome ? ' di <b>' + ordEsc(String(n.nome).slice(0, 80)) + '</b>' : '') + ' e caricato' : '✅ Abbiamo caricato') +
+' i dati già presenti nella tua scheda cliente (' + Number(n.campi || 0) + ' campi). Controlla e completa i dati mancanti.';
+var az = '';
+if(n.sensibili) az = '<button type="button" class="btn btn-primary" style="width:auto;padding:8px 14px;font-size:.85rem" onclick="apriOtpSensibili()">🔐 Carica IBAN, documento e dati nascita</button>';
+return '<div class="alert info" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:0 0 10px"><span>' + txt + '</span>' +
+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + az + '<button type="button" class="btn-link" style="white-space:nowrap" onclick="chiudiNotiziaDatiScheda()">Chiudi</button></div></div>';
 }
 function chiudiNotiziaDatiScheda(){
 if(state.ordine && state.ordine.notiziaDatiScheda){ delete state.ordine.notiziaDatiScheda; try{ salvaStato(); }catch(e){} if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} } }
@@ -8198,6 +8201,10 @@ try{
 var r = await caricaDatiDaScheda(q, { auto: false });
 if(!r || !r.ok){ showErr((r && r.errore) || 'Servizio non disponibile, riprova.'); return; }
 if(!r.trovato){ showErr('Nessun cliente trovato con questo dato. Controlla il codice fiscale/P.IVA/email oppure compila i campi a mano.'); return; }
+if(r.sensibili){
+mostraPassoOtp_(q, 'Dati della scheda caricati' + (r.campi > 0 ? ' (' + r.campi + ' campi)' : '') + '. Vuoi caricare anche IBAN, documento e dati di nascita?');
+return;
+}
 chiudiCaricaDati();
 if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
 try{ toast(r.campi > 0 ? 'Dati caricati dalla scheda cliente' : 'Nessun nuovo campo da caricare: i dati erano già presenti'); }catch(e){}
@@ -8215,12 +8222,123 @@ var j = null; try{ j = JSON.parse(t); }catch(e){}
 if(!j || !j.ok) return { ok: false, errore: (j && j.errore) || 'Risposta non valida' };
 if(!j.trovato || !j.cliente) return { ok: true, trovato: false };
 var n = applicaDatiSchedaOrdine_(j.cliente);
-if(n > 0){
-state.ordine.notiziaDatiScheda = { auto: !!opts.auto, ts: Date.now(), campi: n, nome: String(j.cliente.nome || '') };
+var sens = !!j.cliente.ha_sensibili;
+try{ state.ordine.__datiQ = String(q || '').trim(); state.ordine.__datiHaSensibili = sens; }catch(e){}
+if(n > 0 || sens){
+state.ordine.notiziaDatiScheda = { auto: !!opts.auto, ts: Date.now(), campi: n, nome: String(j.cliente.nome || ''), sensibili: sens };
 try{ salvaStato(); }catch(e){}
 }
-return { ok: true, trovato: true, campi: n };
+return { ok: true, trovato: true, campi: n, sensibili: sens };
 }catch(e){ return { ok: false, errore: 'Errore di rete' }; }
+}
+function isoToIt_(v){
+var s = String(v == null ? '' : v).trim();
+var m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+if(m) return m[3] + '/' + m[2] + '/' + m[1];
+return s;
+}
+function docTipoWizard_(t){
+var u = String(t || '').toUpperCase();
+if(u.indexOf('PATENT') >= 0) return 'PATENTE';
+if(u.indexOf('CI') >= 0 || u.indexOf('CARTA') >= 0 || u.indexOf('IDENT') >= 0) return 'CI';
+return '';
+}
+function applicaSensibiliOrdine_(sens){
+if(!sens || !state || !state.ordine) return 0;
+var ord = state.ordine, n = 0;
+function set(obj, key, val){
+if(!obj || val == null) return;
+var v = String(val).trim();
+if(!v) return;
+if(String(obj[key] == null ? '' : obj[key]).trim() !== v){ obj[key] = v; n++; }
+}
+var i = ord.intestatario || (ord.intestatario = {});
+var pay = ord.pay || (ord.pay = {});
+var iban = String(sens.iban || '').toUpperCase().replace(/\s+/g, '');
+if(iban && /^IT\d{2}[A-Z]\d{10}[0-9A-Z]{12}$/.test(iban)) set(pay, 'iban', iban);
+var doc = sens.documento || {};
+var dt = docTipoWizard_(doc.tipo);
+if(dt) set(i, 'docTipo', dt);
+set(i, 'docNumero', String(doc.numero || '').toUpperCase());
+set(i, 'docEnte', String(doc.rilasciato_da || '').toUpperCase());
+set(i, 'docData', isoToIt_(doc.data_rilascio));
+if(state.cliente === 'azienda'){
+var z = ord.azienda || (ord.azienda = {});
+set(z, 'rappCf', String(sens.amministratore_cf || '').toUpperCase());
+} else {
+set(i, 'natoA', String(sens.luogo_nascita || '').toUpperCase());
+set(i, 'natoIl', isoToIt_(sens.data_nascita));
+}
+return n;
+}
+function apriOtpSensibili(){
+var q = String((state.ordine && state.ordine.__datiQ) || '').trim();
+if(!q){ apriCaricaDati(); return; }
+mostraPassoOtp_(q, '');
+}
+function mostraPassoOtp_(q, intro){
+var old = document.getElementById('caricaDatiVeil'); if(old) old.remove();
+var o = document.createElement('div');
+o.id = 'caricaDatiVeil';
+o.__otpQ = String(q || '').trim();
+o.style.cssText = 'position:fixed;inset:0;background:rgba(10,22,40,.62);z-index:9997;display:flex;align-items:center;justify-content:center;padding:16px';
+o.innerHTML = '<div class="anim card" style="max-width:560px;text-align:left">'
++ '<h1 class="title" style="font-size:1.12rem">🔐 Carica IBAN, documento e dati di nascita</h1>'
++ '<p class="sub" style="margin-top:2px">' + (intro ? intro + '<br>' : '') + 'Per sicurezza inviamo un <b>codice di 4 cifre</b> all\'email presente nella tua scheda cliente. Il codice vale 10 minuti.</p>'
++ '<div class="field"><label class="fl" for="otpCodice">Codice di 4 cifre</label><input id="otpCodice" inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="0000" onkeydown="if(event.key===\'Enter\'){event.preventDefault();verificaCodiceOtp();}"></div>'
++ '<div id="otpMsg" class="muted" style="margin-top:6px"></div>'
++ '<div id="otpErr" class="alert error" style="display:none;margin-top:8px"></div>'
++ '<div style="display:grid;gap:8px;margin-top:12px">'
++ '<button class="btn btn-primary" type="button" id="otpBtnInvia" onclick="inviaCodiceOtp()">✉️ Invia codice via email</button>'
++ '<button class="btn btn-primary" type="button" id="otpBtnVerifica" onclick="verificaCodiceOtp()" style="display:none">Verifica e carica i dati</button>'
++ '<button class="btn btn-ghost" type="button" onclick="chiudiCaricaDati()">Annulla</button>'
++ '</div></div>';
+document.body.appendChild(o);
+setTimeout(function(){ var el = document.getElementById('otpBtnInvia'); if(el) el.focus(); }, 60);
+}
+async function inviaCodiceOtp(){
+var o = document.getElementById('caricaDatiVeil'); var q = o && o.__otpQ; if(!q) return;
+var err = document.getElementById('otpErr'), msg = document.getElementById('otpMsg');
+var btnI = document.getElementById('otpBtnInvia'), btnV = document.getElementById('otpBtnVerifica');
+function showErr(m){ if(err){ err.style.display = 'block'; err.textContent = m; } }
+if(err) err.style.display = 'none';
+if(btnI){ btnI.disabled = true; btnI.textContent = 'Invio…'; }
+try{
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=otp_invia&q=' + encodeURIComponent(q);
+var r = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
+var t = await r.text(); var j = null; try{ j = JSON.parse(t); }catch(e){}
+if(!j || !j.ok){
+if(btnI){ btnI.disabled = false; btnI.textContent = '✉️ Invia codice via email'; }
+showErr((j && j.errore) || 'Invio non riuscito, riprova.'); return;
+}
+if(msg) msg.textContent = 'Codice inviato a ' + String(j.email_mascherata || 'la tua email') + (j.scadenza_min ? ' · valido ' + j.scadenza_min + ' minuti' : '') + '. Controlla anche nello spam.';
+if(btnI){ btnI.disabled = false; btnI.textContent = '✉️ Reinvia codice'; }
+if(btnV){ btnV.style.display = ''; btnV.disabled = false; btnV.textContent = 'Verifica e carica i dati'; }
+var c = document.getElementById('otpCodice'); if(c){ c.value = ''; c.focus(); }
+}catch(e){ if(btnI){ btnI.disabled = false; btnI.textContent = '✉️ Invia codice via email'; } showErr('Errore di rete, riprova.'); }
+}
+async function verificaCodiceOtp(){
+var o = document.getElementById('caricaDatiVeil'); var q = o && o.__otpQ; if(!q) return;
+var c = document.getElementById('otpCodice'); var code = String(c && c.value || '').replace(/\D/g, '').slice(0, 4);
+var err = document.getElementById('otpErr'); var btnV = document.getElementById('otpBtnVerifica');
+function showErr(m){ if(err){ err.style.display = 'block'; err.textContent = m; } if(btnV){ btnV.disabled = false; btnV.textContent = 'Verifica e carica i dati'; } }
+if(!/^\d{4}$/.test(code)){ showErr('Inserisci il codice di 4 cifre che hai ricevuto via email.'); return; }
+if(err) err.style.display = 'none';
+if(btnV){ btnV.disabled = true; btnV.textContent = 'Verifica…'; }
+try{
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=otp_verifica&q=' + encodeURIComponent(q) + '&codice=' + encodeURIComponent(code);
+var r = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
+var t = await r.text(); var j = null; try{ j = JSON.parse(t); }catch(e){}
+if(!j || !j.ok){ showErr((j && j.errore) || 'Codice non valido.'); return; }
+var n = applicaSensibiliOrdine_(j.sensibili || {});
+if(state.ordine){
+state.ordine.notiziaDatiScheda = { otp: true, ts: Date.now(), campi: n, nome: '', sensibili: false };
+try{ salvaStato(); }catch(e){}
+}
+chiudiCaricaDati();
+if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
+try{ toast(n > 0 ? 'Dati sensibili caricati dopo verifica OTP' : 'Nessun nuovo dato sensibile da caricare'); }catch(e){}
+}catch(e){ showErr('Errore di rete, riprova.'); }
 }
 function vOrdineEntry(){
 const g = guidaInit();
