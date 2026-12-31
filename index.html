@@ -6493,6 +6493,12 @@ state.ordine.consenso = { accetto:false, marketing:'', attivazione:'anticipata' 
 state.ordine.cte = richCte; state.ordine.gest = richGest; state.ordine.avviato = true;
 try{
 delete state.ordine.notiziaDatiScheda;
+if(state.prefillOperatore && state.prefillOperatore.cliente){
+state.ordine.__operatore = true;
+state.ordine.__sensibiliCaricati = true;
+var nP = applicaPrefillOperatoreOrdine_(state.prefillOperatore.cliente, state.prefillOperatore.sensibili || {});
+state.ordine.notiziaDatiScheda = { auto: false, ts: Date.now(), campi: nP, nome: String(state.prefillOperatore.cliente.nome || ''), sensibili: false };
+}
 }catch(e){}
 go('ordine');
 try{ cercaSchedaAutomaticaOrdine_(); }catch(e){}
@@ -8291,8 +8297,108 @@ try{ toast(n > 0 ? 'Dati sensibili caricati dopo verifica OTP' : 'Nessun nuovo d
 try{ aggiornaSchedaDaOrdine_(); }catch(e){}
 }catch(e){ showErr('Errore di rete, riprova.'); }
 }
+function applicaPrefillOperatoreOrdine_(cli, sens){
+if(!cli || typeof state === 'undefined' || !state || !state.ordine) return 0;
+var ord = state.ordine, n = 0;
+function set(obj, key, val){
+if(!obj || val == null) return;
+var v = String(val).trim();
+if(!v) return;
+if(String(obj[key] == null ? '' : obj[key]).trim() !== v){ obj[key] = v; n++; }
+}
+var az = state.cliente === 'azienda';
+var i = ord.intestatario || (ord.intestatario = {});
+var f = ord.fornitura || (ord.fornitura = {});
+var z = ord.azienda || (ord.azienda = {});
+n += applicaDatiSchedaOrdine_(cli);
+if(az){
+if(cli.codice_fiscale) set(z, 'cf', String(cli.codice_fiscale).toUpperCase());
+if(cli.attivita) set(z, 'attivita', cli.attivita);
+if(cli.sede && typeof cli.sede === 'object'){
+var sd = cli.sede;
+if(sd.indirizzo) set(z, 'sede', [sd.indirizzo, sd.civico].filter(Boolean).join(' '));
+if(sd.cap) set(z, 'cap', sd.cap);
+if(sd.comune) set(z, 'comune', sd.comune);
+if(sd.provincia) set(z, 'provincia', sd.provincia);
+}
+if(!String(z.referente || '').trim() && z.rapp) set(z, 'referente', z.rapp);
+} else {
+var ind = String(cli.indirizzo || '').trim();
+var civ = '';
+var mc = ind.match(/^(.*?)[,\s]+(\d{1,4}(?:\/[A-Za-z])?[A-Za-z]?)(?:\s+.*)?$/);
+if(mc){ ind = mc[1].trim(); civ = mc[2]; }
+if(ind) set(f, 'indirizzo', ind);
+if(civ) set(f, 'civico', civ);
+var cit = String(cli.citta || '').trim();
+var mp = cit.match(/^(.*?)\s*\(([A-Za-z]{2})\)\s*$/);
+if(mp){ set(f, 'comune', mp[1].trim()); set(f, 'provincia', mp[2].toUpperCase()); }
+else if(cit) set(f, 'comune', cit);
+var mcap = String(cli.indirizzo || '').match(/\b(\d{5})\b/) || cit.match(/\b(\d{5})\b/);
+if(mcap) set(f, 'cap', mcap[1]);
+}
+n += applicaSensibiliOrdine_(sens || {});
+return n;
+}
+function applicaPrefillOperatore_(p){
+if(!p || !p.cliente || typeof state === 'undefined' || !state) return false;
+var cli = p.cliente, sens = p.sensibili || {};
+var isAz = String(cli.tipo_soggetto || '') === 'azienda';
+state.cliente = isAz ? 'azienda' : 'privato';
+var mats = {};
+var list = Array.isArray(cli.forniture) ? cli.forniture : [];
+for(var k = 0; k < list.length; k++){
+var mat = String((list[k] || {}).materia || '').toLowerCase();
+if(mat === 'luce' || mat === 'gas') mats[mat] = 1;
+}
+state.utenza = (mats.luce && mats.gas) ? 'entrambi' : (mats.luce ? 'luce' : (mats.gas ? 'gas' : 'entrambi'));
+state.analisi = null;
+state.files = { luce: [], gas: [] };
+state.offertaScelta = null;
+state.offertaSceltaCte = null;
+state.offertaSceltaDati = null;
+state.offertaMix = null;
+state.storia = [];
+state.guida = { attiva: true, passo: 0 };
+state.dati = state.dati || {};
+if(cli.nome) state.dati.nome = String(cli.nome);
+if(cli.email) state.dati.email = String(cli.email);
+if(cli.telefono) state.dati.telefono = String(cli.telefono);
+state.ordine = {
+intestatario: {}, fornitura: { usiGas: [] },
+pay: { modalita: 'RID', iban: '', titolareConto: '', frequenza: 'BIMESTRALE' },
+consenso: { accetto: false, marketing: '', attivazione: 'anticipata' },
+azienda: {}
+};
+state.ordine.__operatore = true;
+state.ordine.__sensibiliCaricati = true;
+state.prefillOperatore = { cliente: cli, sensibili: sens, ts: Date.now() };
+var n = applicaPrefillOperatoreOrdine_(cli, sens);
+state.ordine.notiziaDatiScheda = { auto: false, ts: Date.now(), campi: n, nome: String(cli.nome || ''), sensibili: false };
+return true;
+}
+async function operatorePrefillDaUrl(){
+try{
+if(typeof state === 'undefined' || !state) return false;
+if(state.analisi) return false;
+var tok = '';
+try{ tok = new URLSearchParams(location.search).get('op') || ''; }catch(e){}
+if(!tok || !/^[a-f0-9]{32,80}$/i.test(tok)) return false;
+if(!CLIENTE_DATI_URL) return false;
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=prefill_operatore&token=' + encodeURIComponent(tok);
+var r = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
+var t = await r.text();
+var j = null; try{ j = JSON.parse(t); }catch(e){}
+if(!j || !j.ok || !j.cliente){ try{ toast((j && j.errore) || 'Sessione operatore non disponibile'); }catch(e){} return false; }
+if(!applicaPrefillOperatore_(j)) return false;
+try{ salvaStato(); }catch(e){}
+go('upload');
+try{ toast('Dati cliente caricati dalla scheda: controlla e conferma ogni passo'); }catch(e){}
+return true;
+}catch(e){ return false; }
+}
 function otpBtnSensibili_(){
 var ord = state.ordine || {};
+if(ord.__operatore) return '';
 if(!(ord.__datiQ && ord.__datiHaSensibili) || ord.__sensibiliCaricati) return '';
 return '<div style="margin:10px 0"><button type="button" class="btn btn-primary" style="width:auto;padding:9px 14px;font-size:.88rem" onclick="apriOtpSensibili()">🔐 Carica IBAN, documento e dati nascita</button><div class="hint" style="margin-top:4px">Codice di 4 cifre via email all\'email presente nella tua scheda cliente.</div></div>';
 }
@@ -8329,6 +8435,7 @@ return out;
 async function cercaSchedaAutomaticaOrdine_(){
 try{
 if(typeof state === 'undefined' || !state.ordine) return null;
+if(state.ordine.__operatore) return null;
 if(state.ordine.__datiQ || state.ordine.__cercandoAuto) return null;
 state.ordine.__cercandoAuto = true;
 var provati = state.ordine.__datiProvati || (state.ordine.__datiProvati = {});
@@ -8384,6 +8491,7 @@ return Object.keys(out).length ? out : null;
 function aggiornaSchedaDaOrdine_(){
 try{
 var ord = state.ordine || {};
+if(ord.__operatore) return;
 if(!ord.__datiQ) return;
 var dati = _datiAggiornaSchedaOrdine_();
 if(!dati) return;
@@ -12668,6 +12776,7 @@ try{ if(VIEW === 'proposta-condivisa') render('proposta-condivisa'); }catch(e){}
 });
 }
 else render(ripresaT0 ? 'offerte-view' : 'home');
+try{ operatorePrefillDaUrl(); }catch(e){}
 try{ riprendiFile(); }catch(e){}
 try{ if(location.hash === '#prenota'){ setTimeout(() => go('prenota'), 50); } }catch{}
 try{ rinfrescaFrigo(); }catch{}
