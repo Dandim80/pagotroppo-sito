@@ -6493,19 +6493,9 @@ state.ordine.consenso = { accetto:false, marketing:'', attivazione:'anticipata' 
 state.ordine.cte = richCte; state.ordine.gest = richGest; state.ordine.avviato = true;
 try{
 delete state.ordine.notiziaDatiScheda;
-var nomeDaBolletta = nomeBolletta || nomeBollettaGas;
-var qAuto = state.cliente === 'azienda' ? (pivaBolletta || '') : (cfSorg || '');
-if(nomeDaBolletta && qAuto && String(qAuto).replace(/[^A-Za-z0-9]/g, '').length >= 11 && state.ordine.__autoCarica !== qAuto){
-state.ordine.__autoCarica = qAuto;
-caricaDatiDaScheda(qAuto, { auto: true }).then(function(r){
-if(r && r.ok && r.trovato && r.campi > 0){
-try{ toast('Dati caricati dalla scheda cliente'); }catch(e){}
-if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
-}
-});
-}
 }catch(e){}
 go('ordine');
+try{ cercaSchedaAutomaticaOrdine_(); }catch(e){}
 }
 function ordSteps(n, nome){
 const dots = [1,2,3,4].map(i=>`<div class="step-dot ${i<n?'done':i===n?'active':''}"></div>`).join('');
@@ -7786,6 +7776,8 @@ const st = guidaSteps();
 const p = Math.max(0, Math.min(g.passo, st.length - 1));
 const err = st[p].valida ? st[p].valida() : '';
 if(err){ guidaErrore(err); return; }
+aggiornaSchedaDaOrdine_();
+if(!(state.ordine && state.ordine.__datiQ)){ try{ cercaSchedaAutomaticaOrdine_(); }catch(e){} }
 if(p >= st.length - 1){ go('ordine-riepilogo'); return; } 
 g.passo = p + 1;
 render('ordine');
@@ -7909,7 +7901,8 @@ domanda:'Tipo, numero, ente e data di rilascio: servono al fornitore per intesta
 hint:'Puoi allegare il documento qui o mandarlo dopo per email.',
 html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select id="wDocTipo" onchange="state.ordine.intestatario.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input id="wDocNum" value="' + ordEsc(i.docNumero) + '" oninput="state.ordine.intestatario.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input id="wDocEnte" value="' + ordEsc(i.docEnte) + '" placeholder="Es. COMUNE DI MILANO" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input id="wDocData" value="' + ordEsc(i.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>'
 + docBoxFronteRetro('doc')
-+ (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: servono per il fornitore.</div>'),
++ (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: servono per il fornitore.</div>')
++ otpBtnSensibili_(),
 valida: () => {
 if(!i.docTipo) return 'Dimmi il tipo di documento d\'identità (serve per intestare il contratto).';
 if(!i.docNumero) return 'Scrivi il numero del documento d\'identità.';
@@ -8033,7 +8026,7 @@ hint: p.modalita === 'BOLLETTINO' ? '⚠️ Con il bollettino: deposito cauziona
 html: () => '<div style="display:flex;gap:10px"><button class="btn ' + (p.modalita!=='BOLLETTINO'?'btn-primary':'btn-ghost') + '" onclick="guidaPay(\'RID\')">⚡ Addebito in conto (RID)</button><button class="btn ' + (p.modalita==='BOLLETTINO'?'btn-primary':'btn-ghost') + '" ' + (offertaSoloRid() ? 'style="opacity:.55" onclick="avvisoRidObbligatorio()"' : 'onclick="guidaPay(\'BOLLETTINO\')"') + '>📋 Bollettino</button></div>'
 + (offertaSoloRid() ? '<div class="alert info" style="margin-top:10px;font-size:.88rem">🔒 Per questa offerta l\'addebito in conto (RID) è <b>obbligatorio</b>: il bollettino non è disponibile.</div>' : '')
 + (p.modalita !== 'BOLLETTINO'
-? '<div class="field" style="margin-top:10px"><label class="fl">IBAN <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'iban\')">' + scLabel('', 'Carica il file') + '</button></label><input value="' + ordEsc(p.iban) + '" placeholder="Es. IT60X0542811101000000001234" oninput="state.ordine.pay.iban=this.value"><div class="hint">Lo trovi in bolletta: verifico il codice di controllo prima dell\'invio.</div></div>' + '<div class="field"><label class="fl">Sei l\'intestatario del conto?</label><div style="display:flex;gap:10px"><button class="btn ' + (p.titolareConto==='1'?'btn-primary':'btn-ghost') + '" onclick="guidaTitolare(\'1\')">Sì</button><button class="btn ' + (p.titolareConto==='0'?'btn-primary':'btn-ghost') + '" onclick="guidaTitolare(\'0\')">No</button></div></div>'
+? '<div class="field" style="margin-top:10px"><label class="fl">IBAN <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'iban\')">' + scLabel('', 'Carica il file') + '</button></label><input value="' + ordEsc(p.iban) + '" placeholder="Es. IT60X0542811101000000001234" oninput="state.ordine.pay.iban=this.value"><div class="hint">Lo trovi in bolletta: verifico il codice di controllo prima dell\'invio.</div></div>' + otpBtnSensibili_() + '<div class="field"><label class="fl">Sei l\'intestatario del conto?</label><div style="display:flex;gap:10px"><button class="btn ' + (p.titolareConto==='1'?'btn-primary':'btn-ghost') + '" onclick="guidaTitolare(\'1\')">Sì</button><button class="btn ' + (p.titolareConto==='0'?'btn-primary':'btn-ghost') + '" onclick="guidaTitolare(\'0\')">No</button></div></div>'
 + (p.titolareConto==='0' ? '<div class="field-row"><div class="field"><label class="fl">Nome e cognome del titolare del conto</label><input value="' + ordEsc(p.nomeTitolare) + '" oninput="state.ordine.pay.nomeTitolare=this.value"></div><div class="field"><label class="fl">Codice fiscale del titolare del conto</label><input value="' + ordEsc(p.cfTitolare) + '" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.pay.cfTitolare=this.value.toUpperCase()"></div></div><div class="hint">Servono per il mandato SEPA RID del fornitore (sconto −5%).</div>' : '')
 : '')
 + '<div class="field" style="margin-top:14px;background:#f4f6fb;border:1.5px solid #bdc7dd;border-radius:10px;padding:12px 14px;text-align:center"><label class="fl" style="font-size:.95rem;text-align:center">💶 Come vuoi ricevere le bollette?</label><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:4px"><button class="btn ' + (p.bolletta==='carta'?'btn-ghost':'btn-primary') + '" style="width:auto;padding:10px 18px;font-size:.92rem;font-weight:700" onclick="state.ordine.pay.bolletta=\'mail\';render(VIEW)">📧 Via email (consigliato)</button><button class="btn ' + (p.bolletta==='carta'?'btn-primary':'btn-ghost') + '" style="width:auto;padding:10px 18px;font-size:.92rem;font-weight:700" onclick="state.ordine.pay.bolletta=\'carta\';render(VIEW)">📬 Cartacea</button></div><div class="hint" style="text-align:center;margin-top:6px">Di solito la cartacea costa qualche euro in più.</div></div>',
@@ -8085,21 +8078,15 @@ return `
 function scLinkTop(){
 return '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button class="sc-link-mail" onclick="SCT.apri()">📧 Salva e continua su un altro dispositivo (PC o tablet)</button></div>';
 }
-function caricaDatiTop(){
-return '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
-'<button type="button" class="sc-link-mail" style="background:#0f766e;border-color:#0f766e;color:#fff" onclick="apriCaricaDati()">📥 Carica i miei dati <span style="font-weight:600;opacity:.85">(se già cliente PagoTroppo)</span></button>' +
-'<button type="button" class="sc-link-mail" onclick="SCT.apri()">📧 Salva e continua su un altro dispositivo (PC o tablet)</button></div>';
-}
 function avvisoDatiScheda(){
 const n = state.ordine && state.ordine.notiziaDatiScheda;
 if(!n) return '';
 var txt = n.otp ? '✅ Dati sensibili caricati dopo verifica del codice via email: controlla e completa.'
 : (n.auto ? '✅ Abbiamo riconosciuto la bolletta' + (n.nome ? ' di <b>' + ordEsc(String(n.nome).slice(0, 80)) + '</b>' : '') + ' e caricato' : '✅ Abbiamo caricato') +
 ' i dati già presenti nella tua scheda cliente (' + Number(n.campi || 0) + ' campi). Controlla e completa i dati mancanti.';
-var az = '';
-if(n.sensibili) az = '<button type="button" class="btn btn-primary" style="width:auto;padding:8px 14px;font-size:.85rem" onclick="apriOtpSensibili()">🔐 Carica IBAN, documento e dati nascita</button>';
+if(n.sensibili) txt += ' IBAN, documento e dati di nascita li carichi con il codice via email nei passi Documento e Pagamento.';
 return '<div class="alert info" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:0 0 10px"><span>' + txt + '</span>' +
-'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + az + '<button type="button" class="btn-link" style="white-space:nowrap" onclick="chiudiNotiziaDatiScheda()">Chiudi</button></div></div>';
+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-link" style="white-space:nowrap" onclick="chiudiNotiziaDatiScheda()">Chiudi</button></div></div>';
 }
 function chiudiNotiziaDatiScheda(){
 if(state.ordine && state.ordine.notiziaDatiScheda){ delete state.ordine.notiziaDatiScheda; try{ salvaStato(); }catch(e){} if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} } }
@@ -8171,45 +8158,7 @@ if(Number(luce.potenza) > 0){ set(f, 'potenza', String(luce.potenza)); set(f, 't
 if(gas){ set(f, 'pdr', gas.codice); set(f, 'fornitoreGas', gas.gestore); }
 return n;
 }
-function apriCaricaDati(){
-var old = document.getElementById('caricaDatiVeil'); if(old) old.remove();
-var o = document.createElement('div');
-o.id = 'caricaDatiVeil';
-o.style.cssText = 'position:fixed;inset:0;background:rgba(10,22,40,.62);z-index:9997;display:flex;align-items:center;justify-content:center;padding:16px';
-o.innerHTML = '<div class="anim card" style="max-width:540px;text-align:left">'
-+ '<h1 class="title" style="font-size:1.12rem">Carica i miei dati</h1>'
-+ '<p class="sub" style="margin-top:2px">Se sei già cliente inserisci <b>codice fiscale, P.IVA o email</b>: compiliamo i campi già presenti nella tua scheda. IBAN, documento d\'identità e dati di nascita non vengono mai caricati dal sito.</p>'
-+ '<div class="field"><label class="fl" for="caricaDatiQ">Codice fiscale / P.IVA / email</label><input id="caricaDatiQ" autocomplete="off" placeholder="Es. RSSMRA80A01H501U oppure nome@email.it" onkeydown="if(event.key===\'Enter\'){event.preventDefault();eseguiCaricaDati();}"></div>'
-+ '<div id="caricaDatiErr" class="alert error" style="display:none;margin-top:8px"></div>'
-+ '<div style="display:grid;gap:8px;margin-top:12px">'
-+ '<button class="btn btn-primary" type="button" id="caricaDatiBtn" onclick="eseguiCaricaDati()">Carica i miei dati</button>'
-+ '<button class="btn btn-ghost" type="button" onclick="chiudiCaricaDati()">Annulla</button></div></div>';
-document.body.appendChild(o);
-setTimeout(function(){ var el = document.getElementById('caricaDatiQ'); if(el) el.focus(); }, 60);
-}
 function chiudiCaricaDati(){ var o = document.getElementById('caricaDatiVeil'); if(o) o.remove(); }
-async function eseguiCaricaDati(){
-var el = document.getElementById('caricaDatiQ');
-var q = String(el && el.value || '').trim();
-var err = document.getElementById('caricaDatiErr');
-var btn = document.getElementById('caricaDatiBtn');
-function showErr(m){ if(err){ err.style.display = 'block'; err.textContent = m; } if(btn){ btn.disabled = false; btn.textContent = 'Carica i miei dati'; } }
-if(!q || (q.indexOf('@') < 0 && q.replace(/[^A-Za-z0-9]/g, '').length < 11)){ showErr('Inserisci un codice fiscale, una partita IVA o un\'email.'); return; }
-if(err) err.style.display = 'none';
-if(btn){ btn.disabled = true; btn.textContent = 'Cerco…'; }
-try{
-var r = await caricaDatiDaScheda(q, { auto: false });
-if(!r || !r.ok){ showErr((r && r.errore) || 'Servizio non disponibile, riprova.'); return; }
-if(!r.trovato){ showErr('Nessun cliente trovato con questo dato. Controlla il codice fiscale/P.IVA/email oppure compila i campi a mano.'); return; }
-if(r.sensibili){
-mostraPassoOtp_(q, 'Dati della scheda caricati' + (r.campi > 0 ? ' (' + r.campi + ' campi)' : '') + '. Vuoi caricare anche IBAN, documento e dati di nascita?');
-return;
-}
-chiudiCaricaDati();
-if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
-try{ toast(r.campi > 0 ? 'Dati caricati dalla scheda cliente' : 'Nessun nuovo campo da caricare: i dati erano già presenti'); }catch(e){}
-}catch(e){ showErr('Errore di rete, riprova.'); }
-}
 async function caricaDatiDaScheda(q, opts){
 opts = opts || {};
 try{
@@ -8273,7 +8222,7 @@ return n;
 }
 function apriOtpSensibili(){
 var q = String((state.ordine && state.ordine.__datiQ) || '').trim();
-if(!q){ apriCaricaDati(); return; }
+if(!q) return;
 mostraPassoOtp_(q, '');
 }
 function mostraPassoOtp_(q, intro){
@@ -8333,18 +8282,127 @@ if(!j || !j.ok){ showErr((j && j.errore) || 'Codice non valido.'); return; }
 var n = applicaSensibiliOrdine_(j.sensibili || {});
 if(state.ordine){
 state.ordine.notiziaDatiScheda = { otp: true, ts: Date.now(), campi: n, nome: '', sensibili: false };
+state.ordine.__sensibiliCaricati = true;
 try{ salvaStato(); }catch(e){}
 }
 chiudiCaricaDati();
 if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
 try{ toast(n > 0 ? 'Dati sensibili caricati dopo verifica OTP' : 'Nessun nuovo dato sensibile da caricare'); }catch(e){}
+try{ aggiornaSchedaDaOrdine_(); }catch(e){}
 }catch(e){ showErr('Errore di rete, riprova.'); }
+}
+function otpBtnSensibili_(){
+var ord = state.ordine || {};
+if(!(ord.__datiQ && ord.__datiHaSensibili) || ord.__sensibiliCaricati) return '';
+return '<div style="margin:10px 0"><button type="button" class="btn btn-primary" style="width:auto;padding:9px 14px;font-size:.88rem" onclick="apriOtpSensibili()">🔐 Carica IBAN, documento e dati nascita</button><div class="hint" style="margin-top:4px">Codice di 4 cifre via email all\'email presente nella tua scheda cliente.</div></div>';
+}
+function _datiCandidatiOrdine_(){
+var ord = state.ordine || {}, i = ord.intestatario || {}, z = ord.azienda || {}, f = ord.fornitura || {};
+var an = state.analisi || {}, cli = an.cliente || {}, datiLead = (state.dati && state.dati.dati) || {}, dTop = state.dati || {};
+var out = [], seen = {};
+function add(v, tipo){
+var s = String(v == null ? '' : v).trim(); if(!s) return;
+var qn = s.toUpperCase().replace(/[^A-Z0-9]/g, ''), ql = s.toLowerCase();
+var ok = false;
+if(tipo === 'codice') ok = qn.length >= 11 && qn.length <= 16;
+else if(tipo === 'pod') ok = /^IT[A-Z0-9]{12,13}$/.test(qn);
+else if(tipo === 'pdr') ok = /^\d{14}$/.test(qn);
+else if(tipo === 'email') ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ql);
+else if(tipo === 'tel') ok = s.replace(/\D/g, '').length >= 9;
+if(!ok) return;
+var key = tipo + '|' + (tipo === 'email' ? ql : (tipo === 'tel' ? s.replace(/\D/g, '').slice(-10) : qn));
+if(seen[key]) return;
+seen[key] = 1;
+out.push(s);
+}
+function addForn(v){
+var s = String(v == null ? '' : v).trim(); if(!s) return;
+if(/^IT/i.test(s)) add(s, 'pod'); else add(s, 'pdr');
+}
+[z.piva, z.cf, i.cf, ord.piva, ord.cf, cli.piva, cli.partita_iva, cli.cf, cli.codice_fiscale, an.piva, an.cf].forEach(function(v){ add(v, 'codice'); });
+[f.pod, ord.pod, cli.pod, (an.luce || {}).pod, (an.gas || {}).pod].forEach(addForn);
+[f.pdr, ord.pdr, cli.pdr, (an.gas || {}).pdr].forEach(addForn);
+[datiLead.email, dTop.email, cli.email, i.email, z.email].forEach(function(v){ add(v, 'email'); });
+[datiLead.telefono, dTop.telefono, cli.telefono, i.telefono, z.telefono].forEach(function(v){ add(v, 'tel'); });
+return out;
+}
+async function cercaSchedaAutomaticaOrdine_(){
+try{
+if(typeof state === 'undefined' || !state.ordine) return null;
+if(state.ordine.__datiQ || state.ordine.__cercandoAuto) return null;
+state.ordine.__cercandoAuto = true;
+var provati = state.ordine.__datiProvati || (state.ordine.__datiProvati = {});
+var cand = _datiCandidatiOrdine_();
+for(var k = 0; k < cand.length; k++){
+var q = cand[k];
+var key = String(q).toUpperCase().replace(/[^A-Z0-9@._-]/g, '');
+if(provati[key]) continue;
+provati[key] = 1;
+var r = null;
+try{ r = await caricaDatiDaScheda(q, { auto: true }); }catch(e){ r = null; }
+if(r && r.ok && r.trovato){
+try{ salvaStato(); }catch(e){}
+if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
+try{ toast('Dati caricati dalla scheda cliente'); }catch(e){}
+return r;
+}
+}
+try{ salvaStato(); }catch(e){}
+return null;
+}catch(e){ return null; }
+finally{ try{ if(state.ordine) state.ordine.__cercandoAuto = false; }catch(e){} }
+}
+function _datiAggiornaSchedaOrdine_(){
+var ord = state.ordine || {};
+if(!ord.__datiQ) return null;
+var i = ord.intestatario || {}, f = ord.fornitura || {}, z = ord.azienda || {};
+var out = {};
+function put(k, v){ var s = String(v == null ? '' : v).trim(); if(s) out[k] = s; }
+function norm(v){ return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+if(state.cliente === 'azienda'){
+var rag = String(z.ragione || '').replace(/\s+/g, ' ').trim(); if(rag) put('anagrafica.cognome_nome', rag);
+var piva = String(z.piva || '').replace(/\D/g, ''); if(/^\d{11}$/.test(piva)) put('anagrafica.partita_iva', piva);
+var azcf = norm(z.cf); if(/^\d{11}$/.test(azcf) || /^[A-Z0-9]{16}$/.test(azcf)) put('anagrafica.codice_fiscale', azcf);
+if(z.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(z.email).trim())) put('contatti.email', z.email);
+put('contatti.telefono', z.telefono);
+if(z.pec && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(z.pec).trim())) put('contatti.pec', z.pec);
+var sdi = norm(z.sdi); if(/^[A-Z0-9]{7}$/.test(sdi)) put('contatti.sdi', sdi);
+var at = String(z.ateco || '').replace(/\s+/g, '');
+if(/^\d{2}\.\d{2}(\.\d{1,2})?$/.test(at)) put('azienda.ateco', at);
+put('azienda.amministratore', z.rapp);
+} else {
+var cn = [String(i.cognome || '').trim(), String(i.nome || '').trim()].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+if(cn && cn.length >= 2) put('anagrafica.cognome_nome', cn);
+if(cfValido(i.cf)) put('anagrafica.codice_fiscale', norm(i.cf));
+if(i.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(i.email).trim())) put('contatti.email', i.email);
+put('contatti.telefono', i.telefono);
+put('contatti.indirizzo', f.indirizzo);
+put('contatti.citta', f.comune);
+}
+return Object.keys(out).length ? out : null;
+}
+function aggiornaSchedaDaOrdine_(){
+try{
+var ord = state.ordine || {};
+if(!ord.__datiQ) return;
+var dati = _datiAggiornaSchedaOrdine_();
+if(!dati) return;
+var firma = JSON.stringify(dati);
+if(ord.__ultimoInvioScheda === firma) return;
+ord.__ultimoInvioScheda = firma;
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=aggiorna_dati_cliente&q=' + encodeURIComponent(String(ord.__datiQ || '').trim()) + '&dati=' + encodeURIComponent(firma);
+fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(t){
+var j = null; try{ j = JSON.parse(t); }catch(e){}
+if(!j || !j.ok){ if(state.ordine && state.ordine.__ultimoInvioScheda === firma) delete state.ordine.__ultimoInvioScheda; return; }
+if(j.aggiornati > 0){ try{ toast('Scheda cliente aggiornata con i dati corretti'); }catch(e){} }
+}).catch(function(){ if(state.ordine && state.ordine.__ultimoInvioScheda === firma) delete state.ordine.__ultimoInvioScheda; });
+}catch(e){}
 }
 function vOrdineEntry(){
 const g = guidaInit();
 const h = (state.cliente === 'azienda') ? vGuidaAz()
 : (g.attiva ? vGuida() : vOrdine());
-return caricaDatiTop() + avvisoDatiScheda() + h;
+return scLinkTop() + avvisoDatiScheda() + h;
 }
 function vOrdineAzienda(){
 showDock(true); markNav('ordine');
@@ -8400,6 +8458,7 @@ return `
     <div style="font-weight:700;margin:16px 0 8px">Documento d'identità del legale rappresentante</div>
     <div class="hint" style="margin-bottom:8px">Consigliato: se ce l'hai allega ora la copia del documento di chi firma; se manca la chiediamo in risposta all'email con il contratto.</div>
     ${docAzBlocco()}
+    ${otpBtnSensibili_()}
     <div id="oErrAz"></div>
     <button class="btn btn-primary" style="margin-top:14px" onclick="ordControlla1Az()">Prosegui</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="go('offerte-view')">Indietro</button>
@@ -8420,6 +8479,8 @@ if(!z.sede || !z.sede.trim()) return ok('Scrivi l indirizzo della sede legale.')
 if(!z.ateco || !/^\d{2}\.\d{2}\.\d{1,2}$/.test(String(z.ateco).trim())) return ok('Il codice ATECO è obbligatorio: lo trovi sulla visura (es. 47.11.1).');
 const de = docAzErrore(); if(de) return ok(de);
 if(!z.cf && piva) z.cf = piva;
+aggiornaSchedaDaOrdine_();
+if(!(state.ordine && state.ordine.__datiQ)){ try{ cercaSchedaAutomaticaOrdine_(); }catch(e){} }
 go('ordine2');
 }
 function ordCopiaSedeAz(){
@@ -8483,6 +8544,7 @@ return `
     </div>
     <div class="hint" style="margin-top:-6px">Il documento serve al fornitore per intestare il contratto (modulo PDA cartaceo).</div>
     ${docBoxFronteRetro('doc', { scanner: true })}
+    ${otpBtnSensibili_()}
     ${state.utenza !== 'luce' ? `
     <label style="display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer"><input type="checkbox" ${state.ordine.dual ? 'checked' : ''} onchange="forzaDual(this.checked)"><span>Il <b>gas</b> è intestato a un'altra persona: servono <b>2 contratti</b> (uno per la luce, uno per il gas)</span></label>
     ` : ''}
@@ -8562,6 +8624,8 @@ if(!i2.docNumero){ ordErrore('oErr','Numero documento della 2ª persona mancante
 if(!i2.docEnte){ ordErrore('oErr','Ente di rilascio della 2ª persona mancante (contratto GAS).'); return; }
 if(!/^\d{2}\/\d{2}\/\d{4}$/.test(String(i2.docData || ''))){ ordErrore('oErr','Data di rilascio della 2ª persona non valida (GG/MM/AAAA).'); return; }
 }
+aggiornaSchedaDaOrdine_();
+if(!(state.ordine && state.ordine.__datiQ)){ try{ cercaSchedaAutomaticaOrdine_(); }catch(e){} }
 go('ordine2');
 }
 function vOrdine2(){
@@ -8699,6 +8763,8 @@ if(usaG && (!f.usiGas || !f.usiGas.length)){ ordErrore('oErr2','Segna per quali 
 if(usaG && state.cliente === 'azienda' && !['si','no','non_so'].includes(String(state.ordine.accise || ''))){
 ordErrore('oErr2','Dimmi se vuoi usufruire delle accise agevolate sul gas (Sì, No o Non lo so).'); return;
 }
+aggiornaSchedaDaOrdine_();
+if(!(state.ordine && state.ordine.__datiQ)){ try{ cercaSchedaAutomaticaOrdine_(); }catch(e){} }
 go('ordine3');
 }
 function offertaSoloRid(){
@@ -8769,6 +8835,7 @@ return `
     <div class="field"><label class="fl">IBAN${soloRid ? ' (obbligatorio)' : ''}<button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri('iban')">${scLabel('', 'Carica il file')}</button></label>
       <input id="oIBAN" value="${ordEsc(p.iban)}" placeholder="Es. IT60X0542811101000000001234" oninput="state.ordine.pay.iban=this.value">
       <div class="hint">Il codice di controllo viene verificato in locale, prima dell'invio.</div></div>
+    ${p.modalita!=='BOLLETTINO' ? otpBtnSensibili_() : ''}
 
     <div class="field"><label class="fl">Sei l'intestatario del conto?</label>
       <div style="display:flex;gap:10px">
@@ -8795,6 +8862,7 @@ if(!p.modalita){ p.modalita = 'RID'; }
 if(p.modalita !== 'BOLLETTINO' && !ibanValido(p.iban)){ ordErrore('oErr3','IBAN italiano non valido (27 caratteri e codice di controllo): riscrivilo.'); return; }
 if(p.modalita !== 'BOLLETTINO' && !p.titolareConto){ ordErrore('oErr3','Dimmi se sei l\'intestatario del conto.'); return; }
 if(p.modalita !== 'BOLLETTINO' && p.titolareConto==='0' && (!p.nomeTitolare || !cfValido(p.cfTitolare))){ ordErrore('oErr3','Il titolare del conto (nome e codice fiscale) serve per il mandato SEPA RID: completalo.'); return; }
+aggiornaSchedaDaOrdine_();
 go('ordine-riepilogo');
 }
 function ordAttivazione(v){
@@ -8996,6 +9064,7 @@ function praticaStep(p, msg){ try{ var b = document.getElementById('praticaBar')
 async function ordGenera(){
 const c = state.ordine.consenso;
 if(!c.accetto){ ordErrore('oErrR','Serve l\'accettazione delle condizioni per generare la pratica.'); return; }
+aggiornaSchedaDaOrdine_();
 const emailCli = String((state.ordine.intestatario || {}).email || (state.ordine.azienda || {}).email || state.dati.email || '').trim();
 if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailCli)){
 try{ if(state.cliente === 'azienda'){ const iRef = azPassi().indexOf('Referente'); state.ordine.azStep = iRef >= 0 ? iRef : 0; go('ordine'); } else { go('ordine2'); } }catch(e){}
@@ -14762,7 +14831,7 @@ F('sdi', 'Codice SDI (fatturazione elettronica)', z.sdi, 'Es. M5UXCR1')) +
 if (paso === 'Documento') return '' +
 '<div class="az-q">Documento del legale rappresentante</div>' +
 '<p class="az-sub">Carica la foto o il PDF del documento (fronte e retro, consigliato): i dati si compilano da soli leggendo il documento. Se il riconoscimento non riesce, scrivili a mano.</p>' +
-docAzBlocco();
+docAzBlocco() + otpBtnSensibili_();
 const z2 = z;
 const di2 = state.ordine.intestatario || {};
 const righe = [
@@ -14823,6 +14892,8 @@ if (paso === 'Documento') {
 const e = docAzErrore();
 if (e) return azError(e);
 }
+aggiornaSchedaDaOrdine_();
+if (!(state.ordine && state.ordine.__datiQ)) { try{ cercaSchedaAutomaticaOrdine_(); }catch(e){} }
 if (paso === 'Ripasso') { if (!z.cf && z.piva) z.cf = z.piva; return go('ordine2'); }
 azVai(g + 1);
 }
