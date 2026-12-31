@@ -3638,6 +3638,7 @@ let TARIFFE_REGISTRO = null;
 const WHATSAPP_DDM = '393346395727';
 const EMAIL_DDM = 'daniele.dimauro@gmail.com';
 const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypKRoW1uFeAeKJ7b-MEx38QdwnuK8C01K_D5DSGg6qOM6m6092USdp8uLkW3aEuwjfCw/exec';
+const CLIENTE_DATI_URL = 'https://script.google.com/macros/s/AKfycbxbDuPOHcR231DWv4Jfl8MoOHfVdNoZzkhnIPCCP0a_3Vu_uwRBMkzzqG-e_4_P1DhK/exec';
 const CALENDAR_EMBED_URL = '';
 let __CALCOLO_SERVER = null, __CALCOLO_KEY = '', __CONSUMI_STIMA = null; 
 const __gsCoda = [];
@@ -6471,6 +6472,20 @@ usiGas: [] };
 state.ordine.pay = { modalita:'RID', iban:'', titolareConto:'', frequenza:'BIMESTRALE' };
 state.ordine.consenso = { accetto:false, marketing:'', attivazione:'anticipata' };
 state.ordine.cte = richCte; state.ordine.gest = richGest; state.ordine.avviato = true;
+try{
+delete state.ordine.notiziaDatiScheda;
+var nomeDaBolletta = nomeBolletta || nomeBollettaGas;
+var qAuto = state.cliente === 'azienda' ? (pivaBolletta || '') : (cfSorg || '');
+if(nomeDaBolletta && qAuto && String(qAuto).replace(/[^A-Za-z0-9]/g, '').length >= 11 && state.ordine.__autoCarica !== qAuto){
+state.ordine.__autoCarica = qAuto;
+caricaDatiDaScheda(qAuto, { auto: true }).then(function(r){
+if(r && r.ok && r.trovato && r.campi > 0){
+try{ toast('Dati caricati dalla scheda cliente'); }catch(e){}
+if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
+}
+});
+}
+}catch(e){}
 go('ordine');
 }
 function ordSteps(n, nome){
@@ -8051,11 +8066,150 @@ return `
 function scLinkTop(){
 return '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button class="sc-link-mail" onclick="SCT.apri()">📧 Salva e continua su un altro dispositivo (PC o tablet)</button></div>';
 }
+function caricaDatiTop(){
+return '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
+'<button type="button" class="sc-link-mail" style="background:#0f766e;border-color:#0f766e;color:#fff" onclick="apriCaricaDati()">📥 Carica i miei dati <span style="font-weight:600;opacity:.85">(se già cliente)</span></button>' +
+'<button type="button" class="sc-link-mail" onclick="SCT.apri()">📧 Salva e continua su un altro dispositivo (PC o tablet)</button></div>';
+}
+function avvisoDatiScheda(){
+const n = state.ordine && state.ordine.notiziaDatiScheda;
+if(!n) return '';
+return '<div class="alert info" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:0 0 10px"><span>✅ ' +
+(n.auto ? 'Abbiamo riconosciuto la bolletta' + (n.nome ? ' di <b>' + ordEsc(String(n.nome).slice(0, 80)) + '</b>' : '') + ' e caricato' : 'Abbiamo caricato') +
+' i dati già presenti nella tua scheda cliente (' + Number(n.campi || 0) + ' campi). Controlla e completa i dati mancanti.</span>' +
+'<button type="button" class="btn-link" style="white-space:nowrap" onclick="chiudiNotiziaDatiScheda()">Chiudi</button></div>';
+}
+function chiudiNotiziaDatiScheda(){
+if(state.ordine && state.ordine.notiziaDatiScheda){ delete state.ordine.notiziaDatiScheda; try{ salvaStato(); }catch(e){} if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} } }
+}
+function _splitNomeCognomeScheda(full, cf){
+var s = String(full == null ? '' : full).trim();
+if(!s) return { nome: '', cognome: '' };
+var parts = s.split(/\s+/).filter(Boolean);
+if(parts.length < 2) return { nome: parts[0] || '', cognome: '' };
+var cons = function(w){ return String(w || '').toUpperCase().replace(/[^A-Z]/g, '').replace(/[AEIOU]/g, ''); };
+var cfu = String(cf || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+var t1 = cfu.slice(0, 3), t2 = cfu.slice(3, 6);
+var ok = function(a, b){ if(!a || !b) return false; return a.slice(0, b.length) === b || (a.length < b.length && b.slice(0, a.length) === a); };
+var prima = cons(parts[0]), ultima = cons(parts[parts.length - 1]);
+if(ok(ultima, t1) && ok(prima, t2) && !(ok(prima, t1) && ok(ultima, t2))){
+return { cognome: parts[parts.length - 1], nome: parts.slice(0, -1).join(' ') };
+}
+return { cognome: parts[0], nome: parts.slice(1).join(' ') };
+}
+function applicaDatiSchedaOrdine_(cli){
+if(!cli || !state || !state.ordine) return 0;
+var ord = state.ordine, n = 0;
+function set(obj, key, val){
+if(!obj || val == null) return;
+var v = String(val).trim();
+if(!v) return;
+if(String(obj[key] == null ? '' : obj[key]).trim() !== v){ obj[key] = v; n++; }
+}
+var azienda = state.cliente === 'azienda' || String(cli.tipo_soggetto || '') === 'azienda';
+var i = ord.intestatario || (ord.intestatario = {});
+var f = ord.fornitura || (ord.fornitura = {});
+if(azienda){
+var z = ord.azienda || (ord.azienda = {});
+set(z, 'ragione', cli.ragione_sociale || cli.nome);
+set(z, 'piva', cli.partita_iva);
+set(z, 'pec', cli.pec);
+set(z, 'sdi', cli.sdi);
+set(z, 'ateco', cli.ateco);
+set(z, 'email', cli.email);
+set(z, 'telefono', cli.telefono);
+if(cli.amministratore) set(z, 'rapp', String(cli.amministratore).trim());
+} else {
+var full = cli.cognome_nome || cli.nome || '';
+var cf = cli.codice_fiscale || i.cf || '';
+if(full){
+var spl = _splitNomeCognomeScheda(full, cf);
+set(i, 'nome', spl.nome);
+set(i, 'cognome', spl.cognome);
+}
+set(i, 'cf', cli.codice_fiscale);
+}
+set(i, 'email', cli.email);
+set(i, 'telefono', cli.telefono);
+set(f, 'indirizzo', cli.indirizzo);
+set(f, 'comune', cli.citta);
+var list = Array.isArray(cli.forniture) ? cli.forniture : [];
+var luce = null, gas = null;
+for(var k = 0; k < list.length; k++){
+var x = list[k] || {}, mat = String(x.materia || '').toLowerCase(), cod = String(x.codice || '').toUpperCase();
+if(!cod) continue;
+if(mat === 'luce' || (!mat && /^IT/.test(cod))){ if(!luce) luce = x; }
+else if(mat === 'gas' || (!mat && /^\d{14}$/.test(cod))){ if(!gas) gas = x; }
+}
+if(luce){
+set(f, 'pod', luce.codice);
+set(f, 'fornitoreLuce', luce.gestore);
+if(Number(luce.potenza) > 0){ set(f, 'potenza', String(luce.potenza)); set(f, 'tensione', Number(luce.potenza) > 6 ? 'BT Trifase (380 V)' : 'BT Monofase (220 V)'); }
+}
+if(gas){ set(f, 'pdr', gas.codice); set(f, 'fornitoreGas', gas.gestore); }
+return n;
+}
+function apriCaricaDati(){
+var old = document.getElementById('caricaDatiVeil'); if(old) old.remove();
+var o = document.createElement('div');
+o.id = 'caricaDatiVeil';
+o.style.cssText = 'position:fixed;inset:0;background:rgba(10,22,40,.62);z-index:9997;display:flex;align-items:center;justify-content:center;padding:16px';
+o.innerHTML = '<div class="anim card" style="max-width:540px;text-align:left">'
++ '<h1 class="title" style="font-size:1.12rem">Carica i miei dati</h1>'
++ '<p class="sub" style="margin-top:2px">Se sei già cliente inserisci <b>codice fiscale, P.IVA o email</b>: compiliamo i campi già presenti nella tua scheda. IBAN, documento d\'identità e dati di nascita non vengono mai caricati dal sito.</p>'
++ '<div class="field"><label class="fl" for="caricaDatiQ">Codice fiscale / P.IVA / email</label><input id="caricaDatiQ" autocomplete="off" placeholder="Es. RSSMRA80A01H501U oppure nome@email.it" onkeydown="if(event.key===\'Enter\'){event.preventDefault();eseguiCaricaDati();}"></div>'
++ '<div id="caricaDatiErr" class="alert error" style="display:none;margin-top:8px"></div>'
++ '<div style="display:grid;gap:8px;margin-top:12px">'
++ '<button class="btn btn-primary" type="button" id="caricaDatiBtn" onclick="eseguiCaricaDati()">Carica i miei dati</button>'
++ '<button class="btn btn-ghost" type="button" onclick="chiudiCaricaDati()">Annulla</button></div></div>';
+document.body.appendChild(o);
+setTimeout(function(){ var el = document.getElementById('caricaDatiQ'); if(el) el.focus(); }, 60);
+}
+function chiudiCaricaDati(){ var o = document.getElementById('caricaDatiVeil'); if(o) o.remove(); }
+async function eseguiCaricaDati(){
+var el = document.getElementById('caricaDatiQ');
+var q = String(el && el.value || '').trim();
+var err = document.getElementById('caricaDatiErr');
+var btn = document.getElementById('caricaDatiBtn');
+function showErr(m){ if(err){ err.style.display = 'block'; err.textContent = m; } if(btn){ btn.disabled = false; btn.textContent = 'Carica i miei dati'; } }
+if(!q || (q.indexOf('@') < 0 && q.replace(/[^A-Za-z0-9]/g, '').length < 11)){ showErr('Inserisci un codice fiscale, una partita IVA o un\'email.'); return; }
+if(err) err.style.display = 'none';
+if(btn){ btn.disabled = true; btn.textContent = 'Cerco…'; }
+try{
+var r = await caricaDatiDaScheda(q, { auto: false });
+if(!r || !r.ok){ showErr((r && r.errore) || 'Servizio non disponibile, riprova.'); return; }
+if(!r.trovato){ showErr('Nessun cliente trovato con questo dato. Controlla il codice fiscale/P.IVA/email oppure compila i campi a mano.'); return; }
+chiudiCaricaDati();
+if(VIEW === 'ordine'){ try{ render('ordine'); }catch(e){} }
+try{ toast(r.campi > 0 ? 'Dati caricati dalla scheda cliente' : 'Nessun nuovo campo da caricare: i dati erano già presenti'); }catch(e){}
+}catch(e){ showErr('Errore di rete, riprova.'); }
+}
+async function caricaDatiDaScheda(q, opts){
+opts = opts || {};
+try{
+if(typeof state === 'undefined' || !state.ordine) return { ok: false, errore: 'Wizard non pronto' };
+if(!CLIENTE_DATI_URL) return { ok: false, errore: 'Servizio non configurato' };
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=dati_cliente&q=' + encodeURIComponent(String(q || '').trim());
+var r = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
+var t = await r.text();
+var j = null; try{ j = JSON.parse(t); }catch(e){}
+if(!j || !j.ok) return { ok: false, errore: (j && j.errore) || 'Risposta non valida' };
+if(!j.trovato || !j.cliente) return { ok: true, trovato: false };
+var n = applicaDatiSchedaOrdine_(j.cliente);
+if(n > 0){
+state.ordine.notiziaDatiScheda = { auto: !!opts.auto, ts: Date.now(), campi: n, nome: String(j.cliente.nome || '') };
+try{ salvaStato(); }catch(e){}
+}
+return { ok: true, trovato: true, campi: n };
+}catch(e){ return { ok: false, errore: 'Errore di rete' }; }
+}
 function vOrdineEntry(){
 const g = guidaInit();
 const h = (state.cliente === 'azienda') ? vGuidaAz()
 : (g.attiva ? vGuida() : vOrdine());
-return scLinkTop() + h;
+let inizio = true;
+try{ if(state.cliente === 'azienda'){ inizio = (azStep() === 0); } else { inizio = !g.attiva ? true : (g.passo === 0); } }catch(e){ inizio = true; }
+return (inizio ? caricaDatiTop() : scLinkTop()) + avvisoDatiScheda() + h;
 }
 function vOrdineAzienda(){
 showDock(true); markNav('ordine');
