@@ -478,12 +478,31 @@ function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, function
 const FORNITORI = ['Enel','Eni','A2A','Acea','Edison','ENGIE','Sorgenia','Illumia','Estra','Alperia','E.ON','Hera','Iren','Bluenergy','Duferco','Athena','Apogeo','AGSM','Moliseenergia','Genuino','Altro fornitore'];
 const $ = s => document.querySelector(s);
 function toast(msg){ if(!msg) return; const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2000); } 
-function go(view){ try{ chiudiCteFull(); }catch(e){} if(VIEW && view !== VIEW && state.storia) state.storia.push(VIEW); render(view); window.scrollTo(0,0); }
+function go(view){
+try{ chiudiCteFull(); }catch(e){}
+const changed = !!(VIEW && view !== VIEW);
+if(changed && state.storia) state.storia.push(VIEW);
+render(view);
+if(changed && !__ddmPop){
+try{
+const curD = (history.state && history.state.ddm && Number(history.state.depth)) || 0;
+history.pushState({ ddm: 1, view: view, depth: curD + 1 }, '', location.href);
+}catch(e){}
+}
+window.scrollTo(0,0);
+}
 function goBack(){
+try{
+if(typeof history !== 'undefined' && history.state && history.state.ddm && Number(history.state.depth || 0) > 0){
+history.back();
+return;
+}
+}catch(e){}
 let v = '';
 while(state.storia.length){ const x = state.storia.pop(); if(x && x !== VIEW){ v = x; break; } }
 if(!v) v = 'home';
 render(v); window.scrollTo(0,0);
+try{ history.replaceState({ ddm: 1, view: v, depth: 0 }, '', location.href); }catch(e){}
 }
 function btnIndietro(){
 if(state.storia && state.storia.length) state.storia.length = Math.min(state.storia.length, 24);
@@ -507,7 +526,7 @@ state.ripresa = false; state.ripresaT = 0;
 try{ localStorage.removeItem(LS_CHIAVE); }catch(e){}
 }
 const DEMO_EMAIL = 'test.demo@ddmsoluzioni.it';
-let VIEW = 'home', demoClicks = [], demoLock = false, autoCorsa = false;
+let VIEW = 'home', demoClicks = [], demoLock = false, autoCorsa = false, __ddmPop = false;
 function demoTap(){
 const now = Date.now();
 demoClicks = demoClicks.filter(t => now - t < 1400);
@@ -8535,7 +8554,7 @@ return `
 
     <div id="oErr2"></div>
     <button class="btn btn-primary" style="margin-top:14px" onclick="ordControlla2()">Prosegui</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="(state.ordine.bis && state.ordine.bis.attivo) ? go('ordine-bis') : go('ordine')">Indietro</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="goBack()">Indietro</button>
   </div>`;
 }
 function ordControlla2(){
@@ -8650,7 +8669,7 @@ return `
 
     <div id="oErr3"></div>
     <button class="btn btn-primary" style="margin-top:14px" onclick="ordControlla3()">Prosegui al riepilogo</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="go('ordine2')">Indietro</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="goBack()">Indietro</button>
     <button class="btn btn-ghost" style="margin-top:10px;width:100%" onclick="go('offerte-view')">← Torna alle offerte: la richiesta resta compilata e la riprendi quando vuoi</button>
   </div>`;
 }
@@ -8854,7 +8873,7 @@ return `
 
     <div id="oErrR"></div>
     <button class="btn btn-primary" style="margin-top:14px" onclick="ordGenera()">Genera richiesta e invia all'ufficio</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="go('ordine3')">Indietro</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="goBack()">Indietro</button>
   </div>`;
 }
 function praticaStep(p, msg){ try{ var b = document.getElementById('praticaBar'); if(b) b.style.width = p + '%'; var t = document.getElementById('praticaMsg'); if(t && msg) t.textContent = msg; }catch(e){} }
@@ -12478,7 +12497,62 @@ try{ localStorage.setItem('ddm_link_id', _idL); }catch(e){}
 }catch(e){}
 try{ convApri(); }catch(e){}
 try{ rifVerificaOnline(); }catch{} 
-if(typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('load', () => { try{ preCaricaLibrerie(); } catch{} try{ privacySeServe(); } catch{} });</script>
+if(typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('load', () => { try{ preCaricaLibrerie(); } catch{} try{ privacySeServe(); } catch{} });
+function ddmOnPopState(ev){
+try{
+var st = (ev && ev.state) || null;
+if(VIEW === 'ordine' && typeof state !== 'undefined' && state){
+if(state.cliente !== 'azienda'){
+try{
+var g = guidaInit();
+if(g.attiva && g.passo > 0){
+guidaIndietro();
+var d1 = ((st && st.ddm && Number(st.depth)) || 0) + 1;
+try{ history.pushState({ ddm: 1, view: 'ordine', depth: d1 }, '', location.href); }catch(e){}
+return;
+}
+}catch(e){}
+} else {
+try{
+var gz = azStep();
+if(gz > 0){
+azVai(gz - 1);
+var d2 = ((st && st.ddm && Number(st.depth)) || 0) + 1;
+try{ history.pushState({ ddm: 1, view: 'ordine', depth: d2 }, '', location.href); }catch(e){}
+return;
+}
+}catch(e){}
+}
+}
+if(st && st.ddm && st.view && typeof VIEWS !== 'undefined' && VIEWS[st.view]){
+if(st.view === VIEW){
+try{ render(VIEW); }catch(e){}
+return;
+}
+__ddmPop = true;
+try{ render(st.view); }catch(e){}
+__ddmPop = false;
+try{ window.scrollTo(0,0); }catch(e){}
+return;
+}
+if(state && state.storia && state.storia.length){
+var v = '';
+while(state.storia.length){ var x = state.storia.pop(); if(x && x !== VIEW){ v = x; break; } }
+if(v){
+__ddmPop = true;
+try{ render(v); }catch(e){}
+__ddmPop = false;
+try{ window.scrollTo(0,0); }catch(e){}
+return;
+}
+}
+}catch(e){}
+}
+try{
+history.replaceState({ ddm: 1, view: VIEW, depth: 0 }, '', location.href);
+window.addEventListener('popstate', ddmOnPopState);
+}catch(e){}
+</script>
 <script>/**
  * @licstart The following is the entire license notice for the
  * JavaScript code in this page
