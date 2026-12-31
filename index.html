@@ -8087,7 +8087,7 @@ return '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><butto
 }
 function caricaDatiTop(){
 return '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
-'<button type="button" class="sc-link-mail" style="background:#0f766e;border-color:#0f766e;color:#fff" onclick="apriCaricaDati()">📥 Carica i miei dati <span style="font-weight:600;opacity:.85">(se già cliente)</span></button>' +
+'<button type="button" class="sc-link-mail" style="background:#0f766e;border-color:#0f766e;color:#fff" onclick="apriCaricaDati()">📥 Carica i miei dati <span style="font-weight:600;opacity:.85">(se già cliente PagoTroppo)</span></button>' +
 '<button type="button" class="sc-link-mail" onclick="SCT.apri()">📧 Salva e continua su un altro dispositivo (PC o tablet)</button></div>';
 }
 function avvisoDatiScheda(){
@@ -8226,9 +8226,7 @@ function vOrdineEntry(){
 const g = guidaInit();
 const h = (state.cliente === 'azienda') ? vGuidaAz()
 : (g.attiva ? vGuida() : vOrdine());
-let inizio = true;
-try{ if(state.cliente === 'azienda'){ inizio = (azStep() === 0); } else { inizio = !g.attiva ? true : (g.passo === 0); } }catch(e){ inizio = true; }
-return (inizio ? caricaDatiTop() : scLinkTop()) + avvisoDatiScheda() + h;
+return caricaDatiTop() + avvisoDatiScheda() + h;
 }
 function vOrdineAzienda(){
 showDock(true); markNav('ordine');
