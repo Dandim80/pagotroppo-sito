@@ -19,6 +19,8 @@
 <meta name="twitter:description" content="Carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='6' fill='%23102a62'/><text x='12' y='18' font-size='15' font-weight='bold' font-family='Arial' fill='%23ffd400' text-anchor='middle'>?</text></svg>">
 <meta name="theme-color" content="#F5F7FB">
+<link rel="canonical" href="https://www.pagotroppo.it/">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"PagoTroppo by DDM Soluzioni","url":"https://www.pagotroppo.it/"},{"@type":"Organization","name":"DDM Soluzioni di Daniele Di Mauro","url":"https://www.pagotroppo.it/","email":"ddmsoluzioni@gmail.com"}]}</script>
 <script id="redirectDominio">(function(){
 try{
 if(location.hostname === 'dandim80.github.io'){
@@ -357,6 +359,25 @@ box-shadow:0 8px 22px rgba(16,42,98,.10);padding:16px 18px;transition:transform 
 .offer .specs>div{background:#f7fafd;border:1px solid #e3e8f2}
 .offer .specs>div b{font-size:1.05rem}
 @media(max-width:700px){.offer{padding:13px 14px}.offer .head .name{font-size:1.3rem !important}}</style>
+<style id="a11y-seo-fix-v1">
+#privacyVeil{overflow-y:auto}
+#privacyVeil .privacy-card{width:100%;max-width:560px;margin:auto;max-height:calc(100dvh - 32px);overflow:auto;padding:20px;text-align:left;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#privacyVeil .privacy-card h1.title{margin-top:0}
+.claim-caret{animation:none}
+.reviews .rev-google{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#b3261e}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid #102a62;outline-offset:2px}
+.field input:focus,.field select:focus{outline:2px solid #102a62;outline-offset:1px}
+@media (max-width:700px){
+.btn{min-height:44px}
+.dock button{min-height:44px}
+.topbar .btn-link{padding:6px 4px}
+#privacyVeil{padding:12px}
+#privacyVeil .privacy-card{padding:16px;max-height:calc(100dvh - 24px)}
+}
+@media (prefers-reduced-motion: reduce){
+*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+</style>
 </head>
 <body>
 
@@ -6734,7 +6755,7 @@ return rig.join('\n');
 }
 function ordErrore(id, msg){
 const el = document.getElementById(id);
-if(el) el.innerHTML = msg ? '<div class="alert error">' + msg + '</div>' : '';
+if(el) el.innerHTML = msg ? '<div class="alert error" role="alert" aria-live="assertive">' + msg + '</div>' : '';
 }
 function parseDocumentoIdentita(fronte, retro){
 const MESI_CF = 'ABCDEHLMPRST';
@@ -7836,7 +7857,7 @@ const arr = (state.files || {})[m] || [];
 const f = arr[arr.length - 1];
 const prev = f && (window.__BOL_PREV || {})[m];
 const ante = f
-? (prev ? '<img src="' + prev + '" style="max-height:90px;border-radius:6px;display:block;margin:4px auto">'
+? (prev ? '<img src="' + prev + '" alt="Anteprima bolletta allegata" style="max-height:90px;border-radius:6px;display:block;margin:4px auto">'
 : '<div style="font-size:.74rem;color:#41594f;margin-top:4px">PDF allegato</div>')
 : '';
 return '<div style="flex:1 1 220px;min-width:0;border:2px dashed #b9c5d6;border-radius:10px;padding:8px;text-align:center'
@@ -12573,6 +12594,42 @@ ordine: vOrdineEntry, ordine2: vOrdine2, ordine3: vOrdine3, 'ordine-riepilogo': 
 privacy: vPrivacy,
 suite: vSuite
 };
+function miglioraAccessibilitaForm_(){
+const box = (typeof root !== 'undefined' && root) ? root : document.getElementById('root');
+if(!box) return;
+let seq = 0;
+const els = box.querySelectorAll('input, select, textarea');
+for(let i = 0; i < els.length; i++){
+  const el = els[i];
+  const tipo = (el.getAttribute('type') || '').toLowerCase();
+  if(tipo === 'hidden' || tipo === 'file') continue;
+  if(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.getAttribute('title')) continue;
+  if(el.closest('label')) continue;
+  if(el.id){
+    try{ if(box.querySelector('label[for="' + el.id.replace(/"/g,'\\"') + '"]')) continue; }catch(e){}
+  }
+  let wrap = el.parentElement, lab = null;
+  for(let d = 0; d < 4 && wrap && wrap !== box; d++, wrap = wrap.parentElement){
+    const ctrls = wrap.querySelectorAll('input:not([type="hidden"]):not([type="file"]), select, textarea');
+    if(ctrls.length > 1) break;
+    const ls = wrap.querySelectorAll('label');
+    if(ls.length === 1 && String(ls[0].textContent || '').trim()){ lab = ls[0]; break; }
+  }
+  if(lab){
+    if(!el.id || (lab.htmlFor && lab.htmlFor !== el.id && box.querySelector('#' + lab.htmlFor))){
+      let nid;
+      do{ seq++; nid = 'a11y_f_' + seq; } while(box.querySelector('#' + nid));
+      el.id = nid;
+    }
+    lab.htmlFor = el.id;
+  } else if(el.getAttribute('placeholder')){
+    el.setAttribute('aria-label', String(el.getAttribute('placeholder')));
+  }
+}
+try{
+  box.querySelectorAll('.alert.error').forEach(function(a){ if(!a.getAttribute('role')) a.setAttribute('role','alert'); });
+}catch(e){}
+}
 function render(view){
 VIEW = view;
 if(typeof state !== 'undefined' && state && state.cliente === 'azienda'){
@@ -12589,29 +12646,50 @@ try{
 if(view === 'offerte-view' && state.analisi && state.analisi.indicativo && state.cliente !== 'azienda') document.body.classList.add('v6-dettagli');
 }catch(e){}
 if(state.demo) autoCompila(view);
+try{ miglioraAccessibilitaForm_(); }catch(e){}
 }
 function markNav(name){
 dock.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.nav === name));
 }
+var __privacyPrec = null, __privacyKeyHandler = null;
 function privacySeServe(){
 try{ if(localStorage.getItem('ddm_privacy_ok')) return; }catch(e){ return; }
 const o = document.createElement('div');
 o.id = 'privacyVeil';
+o.setAttribute('role','dialog');
+o.setAttribute('aria-modal','true');
+o.setAttribute('aria-labelledby','privacyTitle');
 o.style.cssText = 'position:fixed;inset:0;background:rgba(10,22,40,.62);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px';
 o.innerHTML = `
-  <div class="anim card" style="max-width:560px;text-align:left;box-shadow:0 10px 40px rgba(0,0,0,.35)">
-    <h1 class="title" style="font-size:1.15rem">Privacy: i tuoi dati, in breve</h1>
+  <div class="anim card privacy-card">
+    <h1 class="title" id="privacyTitle" style="font-size:1.15rem">Privacy: i tuoi dati, in breve</h1>
     <p class="sub" style="margin-top:2px">Titolare del trattamento: <b>DDM Soluzioni di Daniele Di Mauro</b> — ddmsoluzioni@gmail.com · daniele.dimauro@gmail.com.</p>
     <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">La bolletta che carichi viene analizzata <b>nel tuo browser</b>: la usiamo solo per analizzare i consumi e prepararti le offerte (fase precontrattuale). Nessun dato viene pubblicato online. Se scegli di inviarcela via email, arriva a noi <b>in copia a te</b>. Se non riusciamo a leggerla (scansione o testo illeggibile) la inoltriamo all'ufficio — con Google Drive OCR temporaneo, il documento viene cancellato subito — per analizzarla a mano. Dati e contatti ci arrivano <b>solo</b> se ce lo chiedi: offerta via email, invio della bolletta o del link di ripresa, o conclusione del contratto.</p>
     <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">Conservazione: nel tuo browser finché non li cancelli (o finché non scade la sessione, dopo 30 giorni), col bottone «Cancella i miei dati» nella pagina <b>Privacy</b>; le pratiche di contratto seguono la normativa. Diritti (accesso, correzione, cancellazione…): scrivi a ddmsoluzioni@gmail.com o daniele.dimauro@gmail.com — reclamo al Garante Privacy. Dettagli: <a href="#" onclick="privacyAccetta();go('privacy');return false">informativa completa</a>.</p>
-    <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="privacyAccetta()">Ho capito</button>
+    <button class="btn btn-primary" id="privacyOk" style="width:100%;margin-top:12px" onclick="privacyAccetta()">Ho capito</button>
   </div>`;
+__privacyPrec = document.activeElement;
 document.body.appendChild(o);
+const okBtn = o.querySelector('#privacyOk');
+if(okBtn){ try{ okBtn.focus(); }catch(e){} }
+__privacyKeyHandler = function(ev){
+  if(ev.key === 'Escape'){ ev.preventDefault(); privacyAccetta(); return; }
+  if(ev.key !== 'Tab') return;
+  const foc = Array.from(o.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(function(el){ return !el.disabled && el.offsetParent !== null; });
+  if(!foc.length){ ev.preventDefault(); return; }
+  const first = foc[0], last = foc[foc.length - 1];
+  if(ev.shiftKey && document.activeElement === first){ ev.preventDefault(); last.focus(); }
+  else if(!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); }
+};
+document.addEventListener('keydown', __privacyKeyHandler);
 }
 function privacyAccetta(){
 try{ localStorage.setItem('ddm_privacy_ok', String(Date.now())); }catch(e){}
+if(__privacyKeyHandler){ document.removeEventListener('keydown', __privacyKeyHandler); __privacyKeyHandler = null; }
 const o = document.getElementById('privacyVeil');
 if(o) o.remove();
+if(__privacyPrec && __privacyPrec.focus){ try{ __privacyPrec.focus(); }catch(e){} }
+__privacyPrec = null;
 }
 function privacyCancellaDati(){
 try{ clearSession(); }catch(e){}
