@@ -5,6 +5,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
 <title>PagoTroppo by DDM Soluzioni - Risparmia su luce e gas</title>
 
 <meta name="description" content="Carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno.">
@@ -8289,6 +8290,7 @@ var n = applicaSensibiliOrdine_(j.sensibili || {});
 if(state.ordine){
 state.ordine.notiziaDatiScheda = { otp: true, ts: Date.now(), campi: n, nome: '', sensibili: false };
 state.ordine.__sensibiliCaricati = true;
+if(j.mod_token) state.ordine.__modToken = String(j.mod_token);
 try{ salvaStato(); }catch(e){}
 }
 chiudiCaricaDati();
@@ -8381,7 +8383,11 @@ try{
 if(typeof state === 'undefined' || !state) return false;
 if(state.analisi) return false;
 var tok = '';
-try{ tok = new URLSearchParams(location.search).get('op') || ''; }catch(e){}
+try{
+var hsh = String(location.hash || '');
+if(hsh.indexOf('#op=') === 0) tok = hsh.slice(4);
+if(tok){ try{ history.replaceState(null, '', location.pathname + location.search); }catch(eH){} }
+}catch(e){}
 if(!tok || !/^[a-f0-9]{32,80}$/i.test(tok)) return false;
 if(!CLIENTE_DATI_URL) return false;
 var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=prefill_operatore&token=' + encodeURIComponent(tok);
@@ -8495,13 +8501,15 @@ if(ord.__operatore) return;
 if(!ord.__datiQ) return;
 var dati = _datiAggiornaSchedaOrdine_();
 if(!dati) return;
+var modTok = String(ord.__modToken || '');
+if(!modTok) return;
 var firma = JSON.stringify(dati);
 if(ord.__ultimoInvioScheda === firma) return;
 ord.__ultimoInvioScheda = firma;
-var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=aggiorna_dati_cliente&q=' + encodeURIComponent(String(ord.__datiQ || '').trim()) + '&dati=' + encodeURIComponent(firma);
+var url = CLIENTE_DATI_URL + (CLIENTE_DATI_URL.indexOf('?') >= 0 ? '&' : '?') + 'mode=operatore&azione=aggiorna_dati_cliente&q=' + encodeURIComponent(String(ord.__datiQ || '').trim()) + '&dati=' + encodeURIComponent(firma) + '&mod_token=' + encodeURIComponent(modTok);
 fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(t){
 var j = null; try{ j = JSON.parse(t); }catch(e){}
-if(!j || !j.ok){ if(state.ordine && state.ordine.__ultimoInvioScheda === firma) delete state.ordine.__ultimoInvioScheda; return; }
+if(!j || !j.ok){ if(j && j.auth && state.ordine){ delete state.ordine.__modToken; } if(state.ordine && state.ordine.__ultimoInvioScheda === firma) delete state.ordine.__ultimoInvioScheda; return; }
 if(j.aggiornati > 0){ try{ toast('Scheda cliente aggiornata con i dati corretti'); }catch(e){} }
 }).catch(function(){ if(state.ordine && state.ordine.__ultimoInvioScheda === firma) delete state.ordine.__ultimoInvioScheda; });
 }catch(e){}
