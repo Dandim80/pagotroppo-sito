@@ -2442,7 +2442,7 @@ const b64 = String(rawB64 || '').replace(/^data:[^,]*,/, '');
 if(!b64) return null;
 const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
 const to = ctrl ? setTimeout(() => { try{ ctrl.abort(); }catch(e){} }, 90000) : null;
-const r = await fetch(GOOGLE_SCRIPT_URL, {
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
 body: JSON.stringify({ mode: 'ocr_bolletta', nome: nome, mime: mime, b64: b64, fp: fpBrowser(), prezzi: prezziMercatoBrowser() }),
@@ -2471,7 +2471,7 @@ rd.onload = () => {
 try{
 const b64 = String(rd.result || '').replace(/^data:[^,]*,/, '');
 if(!b64) return;
-fetch(GOOGLE_SCRIPT_URL, {
+ddmPubFetch_(GOOGLE_SCRIPT_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
 body: JSON.stringify({ mode: 'bolletta_non_letta', nome: file.name || 'bolletta', b64: b64, mime: file.type || '', motivo: String(motivo || '').slice(0, 200), estratto: String(testo || '').slice(0, 4000), email: (state.dati && state.dati.email) || '', fp: fpBrowser() })
@@ -3038,7 +3038,7 @@ proseguiDopoAnalisi();
 try{
 const az = (state.ordine && state.ordine.azienda) || {};
 const d0 = state.dati || {};
-fetch(GOOGLE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+ddmPubFetch_(GOOGLE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
 body: JSON.stringify({ mode:'registra_referral', rif: rifAttuale() || '',
 nome: d0.nome || az.ragione || az.nome || '', email: d0.email || '',
 tel: d0.telefono || az.telefono || '', piva: az.piva || '', cf: az.cf || d0.cf || '' }) }).catch(function(){});
@@ -3216,7 +3216,8 @@ return CTE_WATCHER_URL;
 let TARIFFE_REGISTRO = null; 
 const WHATSAPP_DDM = '393346395727';
 const EMAIL_DDM = 'daniele.dimauro@gmail.com';
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypKRoW1uFeAeKJ7b-MEx38QdwnuK8C01K_D5DSGg6qOM6m6092USdp8uLkW3aEuwjfCw/exec';
+const GOOGLE_SCRIPT_URL = 'https://pagotroppo-guard.wifi4italy.workers.dev/pub';
+const DDM_PUB_PASS_URL = 'https://pagotroppo-guard.wifi4italy.workers.dev/pub-pass';
 const CLIENTE_DATI_URL = 'https://pagotroppo-guard.wifi4italy.workers.dev/operatore';
 const TURNSTILE_SITE_KEY = '0x4AAAAAAHM-r84c4UpCnAae';
 const CALENDAR_EMBED_URL = '';
@@ -3286,6 +3287,45 @@ async function ddmApiFetch_(url, opts){
   return fetch(url + sep + 'ts=' + encodeURIComponent(token), opts || { method: 'GET', mode: 'cors', cache: 'no-store' });
 }
 
+/* ==== DDM V5: pass Turnstile per endpoint pubblico (Worker /pub) ==== */
+var __ddmPubPass = '', __ddmPubPassScad = 0, __ddmPubPassPending = null;
+async function __ddmPubPassGet_(forza){
+  if(!forza && __ddmPubPass && Date.now() < __ddmPubPassScad - 10000) return __ddmPubPass;
+  if(__ddmPubPassPending) return __ddmPubPassPending;
+  __ddmPubPassPending = (async function(){
+    try{
+      var token = await ddmTsToken_();
+      var r = await fetch(DDM_PUB_PASS_URL + '?ts=' + encodeURIComponent(token), { method: 'GET', mode: 'cors', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+      var testo = await r.text();
+      var j = null; try{ j = JSON.parse(testo); }catch(e){}
+      if(!r || !r.ok || !j || !j.ok || !j.pass) throw new Error((j && j.errore) || ('HTTP ' + (r ? r.status : '?')));
+      __ddmPubPass = String(j.pass);
+      var ttl = Math.max(30, Number(j.ttl || 480));
+      __ddmPubPassScad = Date.now() + (ttl - 20) * 1000;
+      return __ddmPubPass;
+    } finally { __ddmPubPassPending = null; }
+  })();
+  return __ddmPubPassPending;
+}
+async function ddmPubFetch_(url, opts){
+  var o = Object.assign({}, opts || {});
+  if(!o.method) o.method = 'GET';
+  try{ o.mode = 'cors'; }catch(e){}
+  var base = String(url || '');
+  function conPass(p){
+    var sep = base.indexOf('?') >= 0 ? '&' : '?';
+    return base + sep + 'pt=' + encodeURIComponent(p);
+  }
+  var pass = await __ddmPubPassGet_(false);
+  var r = await fetch(conPass(pass), o);
+  if(r && (r.status === 401 || r.status === 403)){
+    try{ if(r.body && r.body.cancel) r.body.cancel().catch(function(){}); }catch(e){}
+    var nuovo = await __ddmPubPassGet_(true);
+    r = await fetch(conPass(nuovo), o);
+  }
+  return r;
+}
+
 let __CALCOLO_SERVER = null, __CALCOLO_KEY = '', __CONSUMI_STIMA = null; 
 const __gsCoda = [];
 let __gsBusy = false, __gsUltimo = 0, __gsPrefetchAC = null;
@@ -3315,7 +3355,7 @@ const AC = (typeof AbortController !== 'undefined') ? new AbortController() : nu
 const to = AC ? setTimeout(() => AC.abort(), ms || 25000) : 0;
 if(!prio && AC) __gsPrefetchAC = AC;
 try{
-const r = await fetch(url, AC ? { cache: 'no-store', signal: AC.signal } : { cache: 'no-store' });
+const __u = String(url || ''); const __optsGs = AC ? { cache: 'no-store', signal: AC.signal } : { cache: 'no-store' }; const r = await (__u.indexOf(GOOGLE_SCRIPT_URL) === 0 ? ddmPubFetch_(url, __optsGs) : fetch(url, __optsGs));
 if(r && r.ok === false) throw new Error('HTTP ' + r.status);
 let txt = '';
 try{ txt = await r.text(); }catch(e){}
@@ -3446,7 +3486,7 @@ dlog('Frigo: collegamento a Google…');
 try{
 const prof = profiloCalcolo();
 const key = chiaveProfilo(prof);
-const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=offerte_calcola&profilo=' + encodeURIComponent(JSON.stringify(prof)) + '&t=' + Date.now(), { cache: 'no-store' });
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL + '?mode=offerte_calcola&profilo=' + encodeURIComponent(JSON.stringify(prof)) + '&t=' + Date.now(), { cache: 'no-store' });
 if(r && r.ok){
 const j = await r.json();
 if(__seq !== __frigoSeq) return null;
@@ -4367,7 +4407,7 @@ try{
 const _idL2 = localStorage.getItem('ddm_link_id');
 if(_idL2 && !localStorage.getItem('ddm_link_fatto')){
 localStorage.setItem('ddm_link_fatto', '1');
-fetch(GOOGLE_SCRIPT_URL + '?mode=apri_link&id=' + encodeURIComponent(_idL2) + '&fatto=1&t=' + Date.now(), { mode: 'no-cors' }).catch(function(){});
+ddmPubFetch_(GOOGLE_SCRIPT_URL + '?mode=apri_link&id=' + encodeURIComponent(_idL2) + '&fatto=1&t=' + Date.now(), { mode: 'no-cors' }).catch(function(){});
 }
 }catch(e){}
 const pool = offerteCompatibili();
@@ -5384,7 +5424,7 @@ function convEvento(tipo, extra){
 try{
 const c = convAttuale(); if(!c || !GOOGLE_SCRIPT_URL) return;
 const body = Object.assign({ mode: 'conv_evento', conv: c, evento: String(tipo || ''), fp: (typeof fpBrowser === 'function' ? fpBrowser() : 'anon') }, extra || {});
-fetch(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), keepalive: true }).catch(function(){});
+ddmPubFetch_(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), keepalive: true }).catch(function(){});
 }catch(e){}
 }
 function convApri(){
@@ -5465,7 +5505,7 @@ if(!v){
 try{
 const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
 const to = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 4000) : null;
-const r = await fetch(GOOGLE_SCRIPT_URL, {
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain' },
 body: JSON.stringify({ mode: 'rif_nuovo', nome: nome, cell: chiave, email: email }),
@@ -5501,7 +5541,7 @@ return;
 if(st) st.innerHTML = '<div class="alert info">Creo il link verificato…</div>';
 const salva = v => { try{ localStorage.setItem('ddm_pp_link', JSON.stringify({ cell, nome, v, ts: Date.now() })); }catch{} };
 try{
-const r = await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mode: 'rif_nuovo', nome, cell, email }) });
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mode: 'rif_nuovo', nome, cell, email }) });
 const j = await r.json();
 if(!j || !j.ok || !j.v) throw new Error('risposta google');
 salva(j.v);
@@ -5532,7 +5572,7 @@ if(!m) return;
 const v = m[1].toLowerCase();
 const c = JSON.parse(localStorage.getItem('ddm_rifv_ver') || 'null');
 if(c && c.v === v) return; 
-const r = await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mode: 'rif_verifica', rif: rifAttuale() || '', v: v }) });
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mode: 'rif_verifica', rif: rifAttuale() || '', v: v }) });
 const j = await r.json();
 if(!j || typeof j.verificata === 'undefined') return; 
 try{ localStorage.setItem('ddm_rifv_ver', JSON.stringify({ v, ver: !!j.verificata, ts: Date.now() })); }catch{}
@@ -5640,11 +5680,11 @@ msg.innerHTML = '<div class="alert info">Invito in partenza a ' + contatti.lengt
 let inviata = false;
 try{
 const qs = new URLSearchParams({ tipo: 'passaparola', nome: nome, mia: mia, cell: cell, rif: cell, contatti: contatti.join('|'), link: (linkRifCorrente() || location.href.split('#')[0] || '') }).toString();
-await fetch(GOOGLE_SCRIPT_URL + '?' + qs, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+await ddmPubFetch_(GOOGLE_SCRIPT_URL + '?' + qs, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
 inviata = true;
 } catch(e2){
 try{
-await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ oggetto: 'PASSAPAROLA 20€ Amazon — ' + (nome || mia), corpo: 'Inviti passaparola DDM Soluzioni', dest: mia, tipo: 'passaparola', nome: nome, cell: cell, rif: cell, contatti: contatti.join('|'), link: (linkRifCorrente() || location.href.split('#')[0] || '') }) });
+await ddmPubFetch_(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ oggetto: 'PASSAPAROLA 20€ Amazon — ' + (nome || mia), corpo: 'Inviti passaparola DDM Soluzioni', dest: mia, tipo: 'passaparola', nome: nome, cell: cell, rif: cell, contatti: contatti.join('|'), link: (linkRifCorrente() || location.href.split('#')[0] || '') }) });
 inviata = true;
 } catch(e3){}
 }
@@ -5791,7 +5831,7 @@ if(state.demo) return false;
 const scheda = schedaClienteSito(azione, extra);
 if(!scheda.email && !scheda.telefono && !scheda.nome) return false;
 const body = JSON.stringify({ mode: 'cliente_sito', scheda: scheda, fp: fpBrowser() });
-const r = await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: body });
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: body });
 let j = null;
 try{ const t = await r.text(); if(t.trim().startsWith('{')) j = JSON.parse(t); }catch(e){}
 return !!(r.ok && j && j.ok === true);
@@ -5827,7 +5867,7 @@ for(let tent = 1; tent <= 3; tent++){
 const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
 const to = ac ? setTimeout(() => ac.abort(), 30000) : 0;
 try{
-const r = await fetch(GOOGLE_SCRIPT_URL, ac
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL, ac
 ? { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: __testoInvio, signal: ac.signal }
 : { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: __testoInvio });
 let j = null;
@@ -6829,7 +6869,7 @@ const b64 = String(raw || '').replace(/^data:[^,]*,/, '');
 if(!b64) return { ok:false, errore:'file vuoto' };
 const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
 const timer = ctrl ? setTimeout(() => { try{ ctrl.abort(); }catch(e){} }, 90000) : null;
-const res = await fetch(GOOGLE_SCRIPT_URL, {
+const res = await ddmPubFetch_(GOOGLE_SCRIPT_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
 body: JSON.stringify({ mode: 'ocr_testo', nome, mime, b64, fp: fpBrowser() }),
@@ -8981,7 +9021,7 @@ return;
 try{
 const az = (state.ordine.azienda || {}), it = (state.ordine.intestatario || {});
 const nomeCli = String(az.ragione || ((it.nome || '') + ' ' + (it.cognome || '')).trim());
-fetch(GOOGLE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+ddmPubFetch_(GOOGLE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
 body: JSON.stringify({ mode:'registra_referral', rif: rifAttuale() || '',
 nome: nomeCli, email: emailCli,
 tel: it.telefono || az.telefono || (state.dati || {}).cell || '',
@@ -11208,7 +11248,7 @@ if(!fonti.length){
 if(!cte) throw new Error('CTE non trovata tra le offerte pubblicate valide: riparti dalle offerte e scegli una proposta in corso');
 let __jr = null;
 try{
-const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=cte_risolvi&cte=' + encodeURIComponent(cte) + '&gest=' + encodeURIComponent(gest) + '&cteGas=' + encodeURIComponent(String(state.offertaSceltaCteGas || '')) + '&t=' + Date.now(), { cache: 'no-store' });
+const r = await ddmPubFetch_(GOOGLE_SCRIPT_URL + '?mode=cte_risolvi&cte=' + encodeURIComponent(cte) + '&gest=' + encodeURIComponent(gest) + '&cteGas=' + encodeURIComponent(String(state.offertaSceltaCteGas || '')) + '&t=' + Date.now(), { cache: 'no-store' });
 if(r && r.ok) __jr = await r.json();
 }catch(e){}
 if(!__jr || __jr.ok !== true) throw new Error('servizio di verifica CTE non raggiungibile: riprova tra poco');
@@ -11679,7 +11719,7 @@ function propostaCaricaCorta(id){
 const pid = String(id || '');
 if(!/^(?:[A-Za-z0-9]{3}|[A-Za-z0-9]{8})$/.test(pid) || typeof GOOGLE_SCRIPT_URL !== 'string') return Promise.resolve(null);
 try{
-return fetch(GOOGLE_SCRIPT_URL + '?mode=leggi_proposta&id=' + encodeURIComponent(pid), { cache: 'no-store' })
+return ddmPubFetch_(GOOGLE_SCRIPT_URL + '?mode=leggi_proposta&id=' + encodeURIComponent(pid), { cache: 'no-store' })
 .then(function(r){ return r.json(); })
 .then(function(j){ return (j && j.ok === 1) ? propostaSnapDaPayload(j.payload) : null; })
 .catch(function(){ return null; });
@@ -11693,7 +11733,7 @@ if(_SH_CORTO_PROM[p]) return _SH_CORTO_PROM[p];
 const pid = /^[A-Za-z0-9]{8}$/.test(String(idPre || '')) ? String(idPre) : '';
 let pr;
 try{
-pr = fetch(GOOGLE_SCRIPT_URL, {
+pr = ddmPubFetch_(GOOGLE_SCRIPT_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
 body: JSON.stringify({ mode: 'salva_proposta', payload: p, id: pid, fp: (typeof fpBrowser === 'function' ? fpBrowser() : '') }),
@@ -12579,7 +12619,7 @@ try{
 const _mLink = (location.search || '').match(/[?&]m=([A-Za-z0-9]{4,12})/);
 if(_mLink){
 const _idL = _mLink[1].toUpperCase();
-fetch(GOOGLE_SCRIPT_URL + '?mode=apri_link&id=' + encodeURIComponent(_idL) + '&t=' + Date.now(), { mode: 'no-cors' }).catch(function(){});
+ddmPubFetch_(GOOGLE_SCRIPT_URL + '?mode=apri_link&id=' + encodeURIComponent(_idL) + '&t=' + Date.now(), { mode: 'no-cors' }).catch(function(){});
 try{ localStorage.setItem('ddm_link_id', _idL); }catch(e){}
 }
 }catch(e){}
