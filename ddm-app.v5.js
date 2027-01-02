@@ -3928,6 +3928,48 @@ const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
 if(!m || +m[2] < 1 || +m[2] > 12) return '';
 return MESI_IT[+m[2] - 1].toLowerCase() + ' ' + m[1];
 }
+function _calcoloBreveSegno(v){
+const n = Number(v) || 0;
+return (n < 0 ? '?' : '') + eur(Math.abs(n));
+}
+function _calcoloBreveVoce(d, materia, o){
+if(!d) return null;
+const gas = materia === 'gas';
+const iva = Number(d.iva) || 1;
+const ivaPct = Math.round((iva - 1) * 100);
+const ivaTxt = ' ? ' + iva.toFixed(2).replace('.', ',') + (ivaPct ? ' (IVA ' + ivaPct + '%)' : '');
+const unita = gas ? 'Smc' : 'kWh';
+const etichetta = gas
+? ('<b>Gas</b>' + (o && o.gasVariabile ? ' <span style="font-weight:400">(variabile PSV)</span>' : (o && o.gas ? ' <span style="font-weight:400">(fisso)</span>' : '')))
+: ('<b>Luce</b>' + (o && o.luceVariabile ? ' <span style="font-weight:400">(variabile PUN)</span>' : (o && o.luce ? ' <span style="font-weight:400">(fisso)</span>' : '')));
+const baseTxt = gas ? ' attuale' : ' attuale al netto del dispacciamento';
+const nettoTxt = gas ? (d.misto ? ' offerta (prezzo effettivo sul tuo consumo)' : ' offerta') : (d.misto ? ' offerta (prezzo effettivo fisso+variabile sul tuo consumo)' : ' offerta');
+const energia = d.consumo * (d.base - d.netto) * iva;
+const quota = (Number(d.quota) || 0) * iva;
+const quotaFissa = gas ? String((o && o.quotaFissaGas) || '') : String((o && o.quotaFissaLuce) || '');
+const canone = quota
+? ('; il canone' + (quotaFissa ? ' (' + quotaFissa + ')' : '') + ' costa <b>' + eur(Math.abs(quota)) + '/anno</b> ' + (quota > 0 ? 'in meno' : 'in pi?') + ' del tuo attuale')
+: '';
+const totale = energia + quota;
+const segno = totale >= 0 ? 'risparmio ' + (gas ? 'gas' : 'luce') : 'spesa extra ' + (gas ? 'gas' : 'luce');
+const icona = gas ? IC_G : IC_L;
+return {
+html: icona + ' ' + etichetta + ': ' + mil(d.consumo) + ' ' + unita + ' ? (' + eur2(d.base) + baseTxt + ' ? ' + eur2(d.netto) + nettoTxt + ')' + ivaTxt + ' = <b>' + _calcoloBreveSegno(energia) + '</b>' + canone + ' ? <b>' + segno + ' ' + eur(Math.abs(totale)) + '/anno</b>',
+totale: totale
+};
+}
+function calcoloBreveHTML(r, o){
+if(!r) return '';
+const voci = [];
+if(r.detL){ const v = _calcoloBreveVoce(r.detL, 'luce', o); if(v) voci.push(v); }
+if(r.detG){ const v = _calcoloBreveVoce(r.detG, 'gas', o); if(v) voci.push(v); }
+if(!voci.length) return '';
+const tot = voci.reduce(function(a, v){ return a + v.totale; }, 0);
+const rStr = rispStr(r.tot_min_imp, r.tot_max_imp);
+return voci.map(function(v){ return v.html; }).join('<br>')
++ '<br><br><b>Totale stimato: ' + _calcoloBreveSegno(tot) + '/anno</b>' + (rStr ? ' ? arrotondato a <b>' + rStr + '</b>' : '')
++ '<br><span style="color:var(--muted);font-size:.78rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card. Il dispacciamento ? escluso dal confronto perch? regolato e uguale per tutti i fornitori; IVA calcolata con l\'aliquota della tua bolletta.</span>';
+}
 function rispStr(min, max){
 min = Math.max(0, Math.round(min)); max = Math.max(0, Math.round(max));
 if(max <= 0) return null;
@@ -4443,10 +4485,7 @@ return `
       </div>
       ${o.__mix ? '<div class="hint" style="margin-top:8px">💡 Combinazione ottimizzata per i tuoi consumi: luce e gas di due gestori diversi, sommati per il risparmio massimo. Due forniture, due conferme separate.</div>' : ''}
       ${o.__mix && (r.detL || r.detG) ? `<div style="margin:10px 0 2px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.85rem">
-🧮 <b>Il calcolo in breve</b> (rispetto alla TUA fornitura attuale, IVA inclusa):${r.detL ? `
-${IC_L} Luce: ${mil(r.detL.consumo)} kWh × (${eur2(r.detL.base)} attuale al netto del dispacciamento − ${eur2(r.detL.netto)} offerta${r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva))}</b>${r.detL.quota ? (r.detL.quota > 0 ? ' + canone luce più economico: €' : ' − canone luce più caro: €') + mil(Math.round(Math.abs(r.detL.quota) * r.detL.iva)) + '/anno' : ''}` : ''}${r.detG ? `
-${IC_G} Gas: ${mil(r.detG.consumo)} Smc × (${eur2(r.detG.base)} attuale − ${eur2(r.detG.netto)} offerta effettiva${r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva))}</b>${r.detG.quota ? (r.detG.quota > 0 ? ' + canone gas più economico: €' : ' − canone gas più caro: €') + mil(Math.round(Math.abs(r.detG.quota) * r.detG.iva)) + '/anno' : ''}` : ''}
-<br><span style="color:var(--muted);font-size:.78rem">Il confronto è sempre con i prezzi attuali della TUA bolletta, non con le altre card: per questo un prezzo in scheda più alto (es. variabile PSV oltre soglia, o senza lo sconto di un'altra) può dare un risparmio maggiore sul tuo consumo.</span>
+?? <b>Il calcolo in breve</b> (rispetto alla TUA fornitura attuale, IVA inclusa):<br>${calcoloBreveHTML(r, o)}
 </div>` : ''}
       ${fuoriF ? `<div style="margin:12px 0 2px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px;font-size:.92rem">🔒 <b>Non per la tua fornitura</b> — ${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia${fOutTxt ? ' (riservata a ' + fOutTxt + ')' : ''}.<br><span style="color:var(--muted);font-size:.82rem">Risparmio teorico ${rStr}, ma i tuoi dati non rientrano nei requisiti: non viene proposta. Vedi le card in alto, compatibili con la tua fornitura.</span></div>`
 : (rStr ? `<div style="margin:12px 0 2px;background:linear-gradient(135deg,#eafaf0,#d5f0df);border:1px solid #9dd6b0;border-radius:13px;padding:15px 16px;font-size:.92rem;font-weight:800;text-align:center;cursor:pointer" onclick="apriSchedaOfferta(${ix})" title="Clicca per leggere la scheda completa di questa offerta">⚡ Risparmio stimato rispetto alla tua bolletta: <b style="color:#0d7a3f;font-size:2.1rem;font-family:var(--font-display);display:block;line-height:1.1">${rStr}</b><br><span style="color:var(--muted);font-size:.8rem">${ridSconto(o) ? 'Comprende il −' + ridSconto(o).pct + ' che si ottiene <b>solo attivando il RID bancario</b>.' : ''}</span></div>` : '')}
@@ -4828,9 +4867,7 @@ state.__barraCta = fuoriF ? '' : '<div class="cta-fissa-box"><div class="cta-fis
 + '<button class="btn btn-primary cta-pulsa" style="width:100%;padding:14px;font-size:1.02rem" onclick="avviaOrdine(\'' + gA + '\', \'' + cA + '\')">Attiva ora</button>'
 + '</div></div>';
 const nomeL = String(o.__luceFile || o.__luceCte || ''), nomeG = String(o.__gasFile || o.__gasCte || '');
-const calc = [];
-if(r.detL) calc.push(IC_L + ' <b>Luce</b>: ' + mil(r.detL.consumo) + ' kWh × (' + eur2(r.detL.base) + ' attuale al netto del dispacciamento − ' + eur2(r.detL.netto) + ' offerta' + (r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva)) + '</b>' + (r.detL.quota ? ' + canone luce più economico: €' + mil(Math.round(r.detL.quota * r.detL.iva)) + '/anno' : ''));
-if(r.detG) calc.push(IC_G + ' <b>Gas</b>: ' + mil(r.detG.consumo) + ' Smc × (' + eur2(r.detG.base) + ' attuale − ' + eur2(r.detG.netto) + ' offerta effettiva' + (r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva)) + '</b>' + (r.detG.quota ? ' + canone gas più economico: €' + mil(Math.round(r.detG.quota * r.detG.iva)) + '/anno' : ''));
+const calcHTML = calcoloBreveHTML(r, o);
 const colE = [], colF = [], colS = [];
 if(o.luce) colE.push('<div><b>' + o.luce + '</b><br>Luce' + (o.luceVariabile ? ' · variabile PUN' : '') + (o.mistoLuce ? ' (oltre soglia)' : '') + '</div>');
 if(o.gas) colE.push('<div><b>' + o.gas + '</b><br>Gas' + (o.gasVariabile ? ' · variabile PSV' : '') + (o.mistoGas ? ' (oltre soglia)' : '') + '</div>');
@@ -4889,7 +4926,7 @@ return `
     ${o.validaFino ? `<div style="margin-top:10px;background:#fff4e5;border:1.5px solid #f0b45c;border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:#7a4a00">⏳ Valida fino al <b style="font-size:1.05rem;color:#a35a00">${dF(o.validaFino)}</b><br><span style="font-weight:600;font-size:.82rem;color:#8a5a00">La compagnia può ritirarla prima (fine promozione o volumi esauriti).</span></div>` : ''}
 
     ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef1f9;border:2px solid #102a62;border-left:7px solid #102a62;border-radius:10px;padding:10px 12px;text-align:center"><div style="font-size:clamp(.7rem,3.05vw,.95rem);font-weight:700;color:#102a62;line-height:1.35;overflow-wrap:anywhere">🔒 <b style="font-weight:800">Prezzo fisso:</b> ${garanziaCard(o)}</div></div>` : ''}
-    ${calc.length ? `<details style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;font-size:.82rem;font-weight:700;color:var(--ink,#102a62);line-height:1.3">🧮 Il calcolo in breve</summary><div style="margin-top:7px;font-size:.86rem;line-height:1.5">${calc.join('<br>')}<div style="margin-top:4px;color:var(--muted);font-size:.76rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card.</div></div></details>` : ''}
+    ${calcHTML ? `<details style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;font-size:.82rem;font-weight:700;color:var(--ink,#102a62);line-height:1.3">?? Il calcolo in breve</summary><div style="margin-top:7px;font-size:.86rem;line-height:1.5">${calcHTML}</div></details>` : ''}
 
     ${notaF}
 
